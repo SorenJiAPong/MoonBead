@@ -360,3 +360,134 @@ test "quantize edge cases" {
   let nopal = @moonbead.quantize(one, 1, 1, 1, 1, [])
   inspect(nopal.cells[0], content="-1")
 }
+
+///|
+test "hex parse and format roundtrip" {
+  let c = @moonbead.parse_hex("#DC2828").unwrap()
+  inspect(c.r, content="220")
+  inspect(c.g, content="40")
+  inspect(c.to_hex(), content="#DC2828")
+  inspect(@moonbead.parse_hex("dc2828").unwrap().to_hex(), content="#DC2828")
+  inspect(@moonbead.parse_hex("#12345") is None, content="true")
+  inspect(@moonbead.parse_hex("#GGGGGG") is None, content="true")
+  inspect(@moonbead.parse_hex("") is None, content="true")
+}
+
+///|
+test "palette csv import export roundtrip" {
+  let text = "code,name,hex\n# my chart\nH1,white,#FFFFFF\nH7,black,#141414\n" +
+    "A1,,#DC2828\nBAD,line,nothex\nH1,dup,#000000\n\n"
+  let parsed = @moonbead.parse_palette_csv(text)
+  inspect(parsed.colors.length(), content="3")
+  inspect(parsed.rejected, content="2")
+  inspect(parsed.colors[0].code, content="H1")
+  inspect(parsed.colors[2].name, content="")
+  let again = @moonbead.parse_palette_csv(
+    @moonbead.palette_to_csv(parsed.colors),
+  )
+  inspect(again.colors.length(), content="3")
+  inspect(again.rejected, content="0")
+  inspect(again.colors[1].rgb.to_hex(), content="#141414")
+}
+
+///|
+test "pattern transforms preserve beads" {
+  let palette = @moonbead.demo_palette()
+  let p : @moonbead.Pattern = {
+    width: 3,
+    height: 2,
+    cells: [0, -1, 4, 3, 4, -1],
+  }
+  inspect(p.code_at(palette, 2, 0), content="A1")
+  inspect(p.code_at(palette, 1, 0), content="")
+  inspect(p.cell_at(9, 9), content="-1")
+  let fh = p.flip_horizontal()
+  inspect(fh.cells[0], content="4")
+  inspect(fh.flip_horizontal().cells[2], content="4")
+  inspect(p.flip_vertical().flip_vertical().cells[0], content="0")
+  let r = p.rotate90()
+  inspect(r.width, content="2")
+  inspect(r.height, content="3")
+  inspect(r.rotate90().rotate90().rotate90().cells[0], content="0")
+  inspect(@moonbead.total_beads(r), content="4")
+  let padded : @moonbead.Pattern = {
+    width: 4,
+    height: 4,
+    cells: [-1, -1, -1, -1, -1, 0, 4, -1, -1, 3, 3, -1, -1, -1, -1, -1],
+  }
+  let cropped = padded.crop_empty()
+  inspect(cropped.width, content="2")
+  inspect(cropped.height, content="2")
+  inspect(@moonbead.total_beads(cropped), content="4")
+  let empty : @moonbead.Pattern = {
+    width: 2,
+    height: 2,
+    cells: [-1, -1, -1, -1],
+  }
+  inspect(empty.crop_empty().width, content="0")
+}
+
+///|
+test "fidelity metrics" {
+  let palette = @moonbead.demo_palette()
+  let p : @moonbead.Pattern = { width: 2, height: 1, cells: [4, 3], }
+  let exact = [
+    @moonbead.Pixel::solid(220, 40, 40),
+    @moonbead.Pixel::solid(20, 20, 20),
+  ]
+  inspect(
+    approx(@moonbead.mean_delta_e(p, palette, exact), 0.0, 0.0001),
+    content="true",
+  )
+  let off = [
+    @moonbead.Pixel::solid(50, 90, 200),
+    @moonbead.Pixel::solid(20, 20, 20),
+  ]
+  inspect(@moonbead.max_delta_e(p, palette, off) > 10.0, content="true")
+  inspect(@moonbead.mean_delta_e(p, palette, []) < 0.0, content="true")
+}
+
+///|
+/// Deterministic pseudo-random source (LCG) so property-style checks
+/// run identically everywhere without a randomness dependency.
+fn lcg_pixels(n : Int32, seed : Int32) -> Array[@moonbead.Pixel] {
+  let out : Array[@moonbead.Pixel] = []
+  let mut s = seed
+  for _ in 0..<n {
+    s = (s * 1103515245 + 12345) % 1073741824
+    if s < 0 {
+      s = -s
+    }
+    out.push(@moonbead.Pixel::solid(s % 256, s / 256 % 256, s / 65536 % 256))
+  }
+  out
+}
+
+///|
+test "invariants on pseudo-random patterns" {
+  let palette = @moonbead.demo_palette()
+  for seed in [1, 42, 20261228] {
+    let pixels = lcg_pixels(40 * 30, seed)
+    let p = @moonbead.quantize(pixels, 40, 30, 40, 30, palette)
+    // Counts sum to total beads; every cell is a valid palette index.
+    let mut sum = 0
+    for c in @moonbead.bead_counts(p, palette) {
+      sum += c.count
+    }
+    inspect(sum, content="1200")
+    inspect(@moonbead.total_beads(p), content="1200")
+    // Limiting respects the cap and preserves bead count.
+    let capped = @moonbead.limit_colors(p, palette, 6)
+    inspect(@moonbead.used_color_count(capped) <= 6, content="true")
+    inspect(@moonbead.total_beads(capped), content="1200")
+    // Transforms preserve bead count and color usage.
+    inspect(@moonbead.total_beads(p.rotate90()), content="1200")
+    inspect(
+      @moonbead.used_color_count(p.flip_horizontal()),
+      content="\{@moonbead.used_color_count(p)}",
+    )
+    // Fidelity is finite and non-negative on matching grids.
+    let mean = @moonbead.mean_delta_e(p, palette, pixels)
+    inspect(mean >= 0.0 && mean < 100.0, content="true")
+  }
+}
