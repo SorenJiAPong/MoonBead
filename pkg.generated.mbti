@@ -16,6 +16,10 @@ pub fn brand_coverage(Array[CrossRef], String) -> Int32
 
 pub fn canonical_code(Array[CrossRef], String, String) -> String
 
+pub fn codes_by_usage(Pattern, Array[BeadColor]) -> Array[String]
+
+pub fn column_guide(Pattern, Array[BeadColor], Int32) -> String
+
 pub fn cross_code(Array[CrossRef], String, String, String) -> String
 
 pub fn delta_e_2000(Lab, Lab) -> Double
@@ -30,11 +34,23 @@ pub fn export_pages(Pattern, Array[BeadColor], Int32, Int32) -> Array[String]
 
 pub fn export_positions_json(Pattern, Array[BeadColor]) -> String
 
+pub fn export_progress(Progress) -> String
+
+pub fn export_remaining_text(Pattern, Array[BeadColor], Progress) -> String
+
 pub fn export_text(Pattern, Array[BeadColor]) -> String
+
+pub fn export_text_guided(Pattern, Array[BeadColor], highlight_row? : Int32) -> String
 
 pub fn finished_size_cm(Pattern, Double) -> (Double, Double)
 
+pub fn import_progress(String) -> Progress
+
 pub fn limit_colors(Pattern, Array[BeadColor], Int32) -> Pattern
+
+pub fn mark_code_done(Progress, String) -> Progress
+
+pub fn mark_rows_done(Progress, Int32) -> Progress
 
 pub fn max_delta_e(Pattern, Array[BeadColor], Array[Pixel]) -> Double
 
@@ -43,6 +59,8 @@ pub fn mean_delta_e(Pattern, Array[BeadColor], Array[Pixel]) -> Double
 pub fn nearest_code(Array[BeadColor], Rgb) -> String
 
 pub fn nearest_index(Array[BeadColor], Lab) -> Int32
+
+pub fn new_progress() -> Progress
 
 pub fn palette_subset(Array[BeadColor], Array[String]) -> Array[BeadColor]
 
@@ -56,9 +74,19 @@ pub fn positions_by_color(Pattern, Array[BeadColor]) -> Array[ColorPositions]
 
 pub fn positions_of(Pattern, Array[BeadColor], String) -> Array[(Int32, Int32)]
 
+pub fn progress_ratio(Pattern, Array[BeadColor], Progress) -> Double
+
 pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
 
 pub fn ref_brands(Array[CrossRef]) -> Array[String]
+
+pub fn remaining_counts(Pattern, Array[BeadColor], Progress) -> Array[BeadCount]
+
+pub fn remaining_total(Pattern, Array[BeadColor], Progress) -> Int32
+
+pub fn row_guide(Pattern, Array[BeadColor], Int32) -> String
+
+pub fn similar_color_warnings(Pattern, Array[BeadColor], threshold? : Double) -> Array[SimilarPair]
 
 pub fn total_beads(Pattern) -> Int32
 
@@ -139,6 +167,11 @@ pub(all) struct Pixel {
 }
 pub fn Pixel::solid(Int32, Int32, Int32) -> Self
 
+pub(all) struct Progress {
+  done_codes : Array[String]
+  done_through_row : Int32
+}
+
 pub(all) struct Rgb {
   r : Int32
   g : Int32
@@ -147,6 +180,14 @@ pub(all) struct Rgb {
 pub fn Rgb::new(Int32, Int32, Int32) -> Self
 pub fn Rgb::to_hex(Self) -> String
 pub fn Rgb::to_lab(Self) -> Lab
+
+pub(all) struct SimilarPair {
+  code_a : String
+  code_b : String
+  delta_e : Double
+  count_a : Int32
+  count_b : Int32
+}
 
 // Type aliases
 

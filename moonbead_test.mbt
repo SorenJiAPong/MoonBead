@@ -560,3 +560,117 @@ test "board fit 52 / 104 / split" {
   inspect(@moonbead.boards_needed(over, 104, 104).0, content="2")
   inspect(@moonbead.boards_needed(empty, 52, 52).0, content="0")
 }
+
+///|
+test "progress save restore and remaining list" {
+  let palette = @moonbead.demo_palette()
+  // 4x3: H7 A1 A1 .. / H7 H7 A1 H1 / H1 H1 A1 A1
+  let p : @moonbead.Pattern = {
+    width: 4,
+    height: 3,
+    cells: [3, 4, 4, -1, 3, 3, 4, 0, 0, 0, 4, 4],
+  }
+  inspect(@moonbead.total_beads(p), content="11")
+  // Nothing done: everything remains, most-used first (A1 x5).
+  let fresh = @moonbead.new_progress()
+  inspect(@moonbead.remaining_total(p, palette, fresh), content="11")
+  inspect(@moonbead.codes_by_usage(p, palette)[0], content="A1")
+  // Finish H7 everywhere: 3 beads done, A1/H1 remain.
+  let by_code = @moonbead.mark_code_done(fresh, "H7")
+  inspect(@moonbead.remaining_total(p, palette, by_code), content="8")
+  let left = @moonbead.remaining_counts(p, palette, by_code)
+  inspect(left.length(), content="2")
+  inspect(left[0].code, content="A1")
+  inspect(left[0].count, content="5")
+  // Re-marking is a no-op.
+  let again = @moonbead.mark_code_done(by_code, "H7")
+  inspect(again.done_codes.length(), content="1")
+  // Finish top row instead: 3 beads in row 1.
+  let by_rows = @moonbead.mark_rows_done(fresh, 1)
+  inspect(@moonbead.remaining_total(p, palette, by_rows), content="8")
+  // Row mark only moves forward.
+  let back = @moonbead.mark_rows_done(by_rows, 0)
+  inspect(back.done_through_row, content="1")
+  // Combined: row 1 done + H1 done leaves A1 x3 (rows 2-3) only.
+  let both = @moonbead.mark_code_done(by_rows, "H1")
+  inspect(@moonbead.remaining_total(p, palette, both), content="5")
+  // Ratio: 6 of 11 done.
+  let ratio = @moonbead.progress_ratio(p, palette, both)
+  inspect(ratio > 0.54 && ratio < 0.55, content="true")
+  // Save / restore round-trip, unknown lines ignored.
+  let save = @moonbead.export_progress(both)
+  let restored = @moonbead.import_progress(save + "note tomorrow\n")
+  inspect(restored.done_through_row, content="1")
+  inspect(restored.done_codes.length(), content="1")
+  inspect(restored.done_codes[0], content="H1")
+  inspect(@moonbead.remaining_total(p, palette, restored), content="5")
+  // Remaining checklist names unfinished colors only.
+  let text = @moonbead.export_remaining_text(p, palette, both)
+  inspect(text.contains("A1: 3 left"), content="true")
+  inspect(text.contains("H7: 2 left"), content="true")
+  inspect(text.contains("H1"), content="false")
+  inspect(text.contains("Total left: 5"), content="true")
+  // Everything done.
+  let all = @moonbead.mark_rows_done(fresh, 3)
+  inspect(@moonbead.remaining_total(p, palette, all), content="0")
+  inspect(
+    @moonbead.export_remaining_text(p, palette, all),
+    content="All done: 0 beads left\n",
+  )
+}
+
+///|
+test "row and column guides prevent miscounting" {
+  let palette = @moonbead.demo_palette()
+  let p : @moonbead.Pattern = {
+    width: 4,
+    height: 3,
+    cells: [3, 4, 4, -1, 3, 3, 4, 0, 0, 0, 4, 4],
+  }
+  inspect(
+    @moonbead.row_guide(p, palette, 1),
+    content="Row 1: H7 x1, A1 x2, .. x1",
+  )
+  inspect(@moonbead.row_guide(p, palette, 3), content="Row 3: H1 x2, A1 x2")
+  inspect(@moonbead.column_guide(p, palette, 1), content="Col 1: H7 x2, H1 x1")
+  inspect(@moonbead.row_guide(p, palette, 0), content="")
+  inspect(@moonbead.row_guide(p, palette, 4), content="")
+  inspect(@moonbead.column_guide(p, palette, 5), content="")
+  // Guided chart: coordinates on all sides, current row marked.
+  let chart = @moonbead.export_text_guided(p, palette, highlight_row=2)
+  inspect(chart.contains(">>"), content="true")
+  inspect(chart.contains("| 2"), content="true")
+  // Header appears twice (top and bottom).
+  let mut headers = 0
+  for line in chart {
+    if line == '1' {
+      headers += 1
+    }
+  }
+  inspect(headers >= 2, content="true")
+}
+
+///|
+test "similar color warnings flag tray confusion" {
+  // Two near-identical reds plus a distant black.
+  let palette = [
+    @moonbead.BeadColor::new("R1", "red a", @moonbead.Rgb::new(220, 40, 40)),
+    @moonbead.BeadColor::new("R2", "red b", @moonbead.Rgb::new(224, 44, 42)),
+    @moonbead.BeadColor::new("K1", "black", @moonbead.Rgb::new(20, 20, 20)),
+    @moonbead.BeadColor::new("G1", "green", @moonbead.Rgb::new(60, 170, 80)),
+  ]
+  // R1 x2, R2 x1, K1 x1; G1 unused and must not be compared.
+  let p : @moonbead.Pattern = { width: 4, height: 1, cells: [0, 0, 1, 2], }
+  let warnings = @moonbead.similar_color_warnings(p, palette)
+  inspect(warnings.length(), content="1")
+  inspect(warnings[0].code_a, content="R1")
+  inspect(warnings[0].code_b, content="R2")
+  inspect(warnings[0].count_a, content="2")
+  inspect(warnings[0].count_b, content="1")
+  inspect(warnings[0].delta_e < 5.0, content="true")
+  // A strict threshold clears the warning.
+  let strict = @moonbead.similar_color_warnings(p, palette, threshold=0.1)
+  inspect(strict.length(), content="0")
+  // Usage order: R1 first.
+  inspect(@moonbead.codes_by_usage(p, palette)[0], content="R1")
+}
