@@ -117,3 +117,103 @@ fn pad_row(n : Int32) -> String {
     "   " + s
   }
 }
+
+///|
+/// Split a pattern into pegboard-sized pages for printing and assembly.
+/// A standard pegboard holds 52x52 beads (29x29 for large-bead boards);
+/// a 100x76 chart therefore becomes 2x2 pages. Each page keeps GLOBAL
+/// coordinates so pages can be aligned and joined without renumbering,
+/// and carries a header naming its position in the page grid.
+/// Pages are returned row-major. Non-positive page sizes fall back to
+/// a single page holding the whole pattern.
+pub fn export_pages(
+  pattern : Pattern,
+  palette : Array[BeadColor],
+  page_width : Int32,
+  page_height : Int32,
+) -> Array[String] {
+  let pw = if page_width <= 0 { pattern.width } else { page_width }
+  let ph = if page_height <= 0 { pattern.height } else { page_height }
+  if pattern.width <= 0 || pattern.height <= 0 || pw <= 0 || ph <= 0 {
+    return []
+  }
+  let cols = (pattern.width + pw - 1) / pw
+  let rows = (pattern.height + ph - 1) / ph
+  let pages : Array[String] = []
+  for pr in 0..<rows {
+    for pc in 0..<cols {
+      let x0 = pc * pw
+      let y0 = pr * ph
+      let x1 = min_int(x0 + pw, pattern.width)
+      let y1 = min_int(y0 + ph, pattern.height)
+      let mut s = "Page " +
+        (pr * cols + pc + 1).to_string() +
+        "/" +
+        (rows * cols).to_string() +
+        " (row " +
+        (pr + 1).to_string() +
+        ", col " +
+        (pc + 1).to_string() +
+        ") cols " +
+        (x0 + 1).to_string() +
+        "-" +
+        x1.to_string() +
+        " rows " +
+        (y0 + 1).to_string() +
+        "-" +
+        y1.to_string() +
+        "\n"
+      s += export_text_range(pattern, palette, x0, y0, x1, y1)
+      pages.push(s)
+    }
+  }
+  pages
+}
+
+///|
+/// Text chart for a sub-rectangle [x0,x1) x [y0,y1) with global
+/// coordinates and the same every-10 guide separators as export_text.
+fn export_text_range(
+  pattern : Pattern,
+  palette : Array[BeadColor],
+  x0 : Int32,
+  y0 : Int32,
+  x1 : Int32,
+  y1 : Int32,
+) -> String {
+  let mut s = "     "
+  for gx in x0..<x1 {
+    if gx > x0 && gx % 10 == 0 {
+      s += "| "
+    }
+    s += pad_code((gx + 1).to_string()) + " "
+  }
+  s += "\n"
+  for gy in y0..<y1 {
+    if gy > y0 && gy % 10 == 0 {
+      s += "     "
+      for gx in x0..<x1 {
+        if gx > x0 && gx % 10 == 0 {
+          s += "+-"
+        }
+        s += "---"
+      }
+      s += "\n"
+    }
+    s += pad_row(gy + 1) + " "
+    for gx in x0..<x1 {
+      if gx > x0 && gx % 10 == 0 {
+        s += "| "
+      }
+      let cell = pattern.cells[gy * pattern.width + gx]
+      let code = if cell >= 0 && cell < palette.length() {
+        palette[cell].code
+      } else {
+        ".."
+      }
+      s += pad_code(code) + " "
+    }
+    s += "\n"
+  }
+  s
+}
