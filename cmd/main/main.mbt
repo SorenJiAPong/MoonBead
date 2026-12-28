@@ -52,4 +52,22 @@ fn main {
   let pages = @moonbead.export_pages(pattern, palette, 6, 5)
   println("Pegboard pages at 6x5: \{pages.length()}")
   println(pages[0])
+  // Palette CSV: load a caller-maintained chart, report bad lines.
+  let parsed = @moonbead.parse_palette_csv(
+    "code,name,hex\nH1,white,#FFFFFF\nH7,black,#141414\nA1,red,#DC2828\n",
+  )
+  println(
+    "CSV palette: \{parsed.colors.length()} colors, " +
+    "\{parsed.rejected} rejected",
+  )
+  // Fidelity: how far the chart sits from the source colors.
+  println(
+    "Mean delta E vs source: \{@moonbead.mean_delta_e(pattern, palette, pixels)}",
+  )
+  // Mirror for iron-on transfer, crop empty margins for printing.
+  let mirrored = pattern.flip_horizontal().crop_empty()
+  println(
+    "Mirrored+cropped: \{mirrored.width}x\{mirrored.height}, " +
+    "\{@moonbead.total_beads(mirrored)} beads",
+  )
 }

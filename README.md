@@ -1,5 +1,8 @@
 # MoonBead — 拼豆图纸生成核心库（MoonBit）
 
+[![CI](https://github.com/SorenJiAPong/MoonBead/actions/workflows/ci.yml/badge.svg)](https://github.com/SorenJiAPong/MoonBead/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核心库：
 把图片像素映射到固定拼豆色卡的色号，输出带坐标的图纸数据和用豆清单。
 
@@ -34,6 +37,13 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
   由使用者选：`KeepAll` 全拼、`TransparentEmpty` 透明留空、
   `RemoveBorder` 边缘泛洪去背景（主体内部同色区域因不可达而保留）、
   `FillEmpty` 空格填指定色。
+- **色卡导入导出**（`palette_io.mbt`）：CSV 互换格式
+  `code,name,#RRGGBB`，表格维护色卡直接导入；坏行计数上报、
+  重复色号拒绝，不静默丢数据；`parse_hex`/`to_hex` 往返一致。
+- **图纸变换**（`transform.mbt`）：左右/上下镜像（烫画转印）、
+  90° 旋转、裁空边；`cell_at`/`code_at` 安全取格。
+- **保真度量**（`quality.mbt`）：`mean_delta_e`/`max_delta_e`
+  量化成品与原图的感知色差，买豆前先知道图纸偏多少。
 - **限色**（`limit.mbt`）：`limit_colors` 把用色压到上限以内——反复合并
   CIEDE2000 最接近的一对颜色，少用色并入多用色；不产生色卡外颜色、
   不移动格子、结果确定。少买几包豆、少分拣几色。
@@ -54,7 +64,7 @@ cd MoonBead
 ## 快速开始
 
 ```bash
-moon test          # 运行全部测试（13 个）
+moon test          # 运行全部测试（18 个）
 moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单 + 新功能演示
 ```
 
@@ -97,6 +107,12 @@ let capped = @moonbead.limit_colors(pattern, owned, 24)
 let pages = @moonbead.export_pages(capped, owned, 52, 52)
 // 跨品牌：MARD 色号翻译成 COCO 色号（对照表由调用方提供）
 let coco = @moonbead.cross_code(refs, "MARD", "H7", "COCO")
+// 色卡 CSV 导入（坏行计数，不静默丢弃）
+let parsed = @moonbead.parse_palette_csv(csv_text)
+// 保真度：成品与原图的平均感知色差
+let score = @moonbead.mean_delta_e(pattern, owned, pixels)
+// 镜像（烫画转印）+ 裁空边
+let print_ready = pattern.flip_horizontal().crop_empty()
 ```
 
 真实色卡由调用方以数据形式传入（`BeadColor::new(code, name, rgb)`），
