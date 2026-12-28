@@ -22,13 +22,40 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
 - **用豆统计**（`stats.mbt`）：每色号颗数（降序）、总颗数、按豆径
   （2.6mm / 5mm）换算成品尺寸（cm）。各色颗数之和恒等于非空格数。
 - **坐标导出**（`export.mbt`）：JSON（meta、palette、每格 x/y/code、统计）
-  与文本图纸（坐标轴、每 10 格分隔标记，对应印刷图纸的红线）。
+  与文本图纸（坐标轴、每 10 格分隔标记，对应印刷图纸的红线）；
+  `export_pages` 按拼板尺寸分页（如 52×52），每页保留全局坐标与页眉，
+  100×76 图纸自动拆成 2×2 页，拼接时不用重新编号。
+- **跨品牌色号对照**（`brand.mbt`）：各品牌（MARD/COCO/漫漫/盼盼/咪小窝）
+  共用同一标准色系但编号不同。`CrossRef` 表结构 + `cross_code` 翻译、
+  `canonical_code` 归一、`brand_coverage` 覆盖率检查；无对应色号时返回
+  空串而非猜一个错色。真实对照表由调用方以数据传入，本库不抓取、
+  不分发品牌全量色卡；内置 demo 表别名是虚构示例，不是真实映射。
+- **背景处理**（`background.mbt`）：图纸始终生成完整带色号背景，拼不拼
+  由使用者选：`KeepAll` 全拼、`TransparentEmpty` 透明留空、
+  `RemoveBorder` 边缘泛洪去背景（主体内部同色区域因不可达而保留）、
+  `FillEmpty` 空格填指定色。
+- **限色**（`limit.mbt`）：`limit_colors` 把用色压到上限以内——反复合并
+  CIEDE2000 最接近的一对颜色，少用色并入多用色；不产生色卡外颜色、
+  不移动格子、结果确定。少买几包豆、少分拣几色。
+
+## 安装
+
+需要 MoonBit 工具链（`moon` 命令）：
+
+```bash
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+git clone https://github.com/SorenJiAPong/MoonBead.git
+cd MoonBead
+```
+
+作为依赖使用时，在你的 `moon.mod` 中加入本仓库后
+`import { "SorenJiAPong/moonbead" }` 即可（包名见 `moon.mod`）。
 
 ## 快速开始
 
 ```bash
-moon test          # 运行全部测试
-moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单
+moon test          # 运行全部测试（13 个）
+moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单 + 新功能演示
 ```
 
 示例输出（节选）：
@@ -46,6 +73,10 @@ Bead shopping list:
   A2: 2
 Total beads: 120
 Finished size (2.6mm beads): 3.12 x 2.6 cm
+Beads with border background removed: 66
+Colors used: 4 -> 3 after limiting to 3
+MARD H7 in COCO codes (demo table): C02
+Pegboard pages at 6x5: 4
 ```
 
 ## API 速览
@@ -57,6 +88,15 @@ let pattern = @moonbead.quantize(pixels, 12, 10, 12, 10, owned, dither=false)
 let counts = @moonbead.bead_counts(pattern, owned)  // 用豆清单
 let json = @moonbead.export_json(pattern, owned)    // JSON 图纸
 let text = @moonbead.export_text(pattern, owned)    // 文本图纸
+
+// 背景：不拼背景（边缘泛洪去除，内部同色保留）
+let no_bg = @moonbead.apply_background(pattern, owned, RemoveBorder)
+// 限色：最多 24 色，相近色自动合并
+let capped = @moonbead.limit_colors(pattern, owned, 24)
+// 分页：按 52x52 拼板拆页，保留全局坐标
+let pages = @moonbead.export_pages(capped, owned, 52, 52)
+// 跨品牌：MARD 色号翻译成 COCO 色号（对照表由调用方提供）
+let coco = @moonbead.cross_code(refs, "MARD", "H7", "COCO")
 ```
 
 真实色卡由调用方以数据形式传入（`BeadColor::new(code, name, rgb)`），

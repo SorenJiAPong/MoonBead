@@ -31,4 +31,25 @@ fn main {
   let (w_cm, h_cm) = @moonbead.finished_size_cm(pattern, 2.6)
   println("Total beads: \{@moonbead.total_beads(pattern)}")
   println("Finished size (2.6mm beads): \{w_cm} x \{h_cm} cm")
+  // Background choice: same chart, border background removed.
+  let no_bg = @moonbead.apply_background(pattern, palette, RemoveBorder)
+  println(
+    "Beads with border background removed: \{@moonbead.total_beads(no_bg)}",
+  )
+  // Color limiting: cap the chart at 3 colors.
+  let limited = @moonbead.limit_colors(pattern, palette, 3)
+  println(
+    "Colors used: \{@moonbead.used_color_count(pattern)} -> " +
+    "\{@moonbead.used_color_count(limited)} after limiting to 3",
+  )
+  // Cross-brand translation through the (illustrative) demo table.
+  let refs = @moonbead.demo_cross_refs()
+  println(
+    "MARD H7 in COCO codes (demo table): " +
+    @moonbead.cross_code(refs, "MARD", "H7", "COCO"),
+  )
+  // Pegboard pagination: 6x5 pages over the 12x10 chart.
+  let pages = @moonbead.export_pages(pattern, palette, 6, 5)
+  println("Pegboard pages at 6x5: \{pages.length()}")
+  println(pages[0])
 }
