@@ -1,0 +1,98 @@
+# MoonBead — 拼豆图纸生成核心库（MoonBit）
+
+MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核心库：
+把图片像素映射到固定拼豆色卡的色号，输出带坐标的图纸数据和用豆清单。
+
+解决的真实问题：屏幕 RGB 颜色与实体豆子色号对不上、按 RGB 欧氏距离选色
+导致成品偏色、手工数豆易错。MoonBead 把最核心、可复用的算法层抽成
+开源库：感知色差驱动的最近色映射、网格量化与可选抖动、色板子集约束、
+用豆统计与坐标导出，全部可写确定性单元测试。
+
+## 功能
+
+- **色彩转换**（`color.mbt`）：sRGB → 线性 RGB → CIE XYZ（D65）→ CIELAB。
+- **色差**（`delta_e.mbt`）：完整 CIEDE2000（kL=kC=kH=1，含 G 补偿、
+  色相角处理、RT 旋转项），用 Sharma 等人（2005）公开参考向量回归测试。
+- **色卡与子集**（`palette.mbt`）：色卡条目含色号、名称、sRGB 与预计算
+  Lab；`palette_subset` 只保留手头已有的色号（缺货/未买的豆不参与选色）；
+  最近色按 CIEDE2000 线性扫描，平局取先出现者，结果确定。
+- **网格量化**（`quantize.mbt`）：输入像素矩阵（RGBA + 宽高，核心库不做
+  图片解码）与目标网格，区域平均采样；平均 alpha < 128 的格子为空格；
+  可选 Floyd–Steinberg 抖动（默认关，卡通图通常不开更干净）。
+- **用豆统计**（`stats.mbt`）：每色号颗数（降序）、总颗数、按豆径
+  （2.6mm / 5mm）换算成品尺寸（cm）。各色颗数之和恒等于非空格数。
+- **坐标导出**（`export.mbt`）：JSON（meta、palette、每格 x/y/code、统计）
+  与文本图纸（坐标轴、每 10 格分隔标记，对应印刷图纸的红线）。
+
+## 快速开始
+
+```bash
+moon test          # 运行全部测试
+moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单
+```
+
+示例输出（节选）：
+
+```text
+MoonBead demo: 12x10 heart pattern
+     1  2  3  4  5  6  7  8  9  10 | 11 12
+   1 H1 H1 H1 H1 H1 H1 H1 H1 H1 H1 | H1 H1
+   2 H1 H1 H7 H7 H1 H1 H1 H1 H7 H7 | H1 H1
+   ...
+Bead shopping list:
+  H1: 54
+  A1: 40
+  H7: 24
+  A2: 2
+Total beads: 120
+Finished size (2.6mm beads): 3.12 x 2.6 cm
+```
+
+## API 速览
+
+```moonbit
+let palette = @moonbead.demo_palette()              // 内置示例色卡
+let owned = @moonbead.palette_subset(palette, ["H1", "H7", "A1"])
+let pattern = @moonbead.quantize(pixels, 12, 10, 12, 10, owned, dither=false)
+let counts = @moonbead.bead_counts(pattern, owned)  // 用豆清单
+let json = @moonbead.export_json(pattern, owned)    // JSON 图纸
+let text = @moonbead.export_text(pattern, owned)    // 文本图纸
+```
+
+真实色卡由调用方以数据形式传入（`BeadColor::new(code, name, rgb)`），
+本库不抓取、不分发任何品牌的全量色卡数据；内置 `demo_palette` 只有
+14 个示例色，仅供示例与测试。
+
+## 设计选择
+
+- **为何 CIEDE2000 而非 RGB 欧氏距离**：人眼对不同色相/明度的敏感度
+  差异很大，RGB 距离选出的"最近色"拼出来经常偏色；CIEDE2000 是
+  工业界标准感知色差，代价是每格对数百色卡做一次完整公式计算，
+  在拼豆网格规模（万级格子）下线性扫描完全够快。
+- **为何核心库不做图片解码**：解码是格式问题，与选色算法无关；
+  输入像素矩阵让库零格式依赖、可确定性测试，前端/CLI 各自解码。
+- **为何抖动默认关**：抖动平滑渐变但产生噪点，卡通/像素风图纸
+  关掉更接近手工成品观感；照片类可按需开启。
+
+## 与通用颜色库的区别
+
+mooncakes 已有通用颜色库（颜色转换、调色板等）。MoonBead 是其下游
+**应用层领域库**：固定色卡色号映射、色板子集约束、拼豆网格量化、
+带坐标图纸与用豆清单导出——面向实体手工的完整链路，通用库没有。
+
+## 参考来源
+
+- Sharma, Wu & Dalal (2005), *The CIEDE2000 Color-Difference Formula:
+  Implementation Notes, Supplementary Test Data, and Mathematical
+  Observations* — CIEDE2000 公式与测试向量来源。
+- CIE 15:2004 色度学标准 — sRGB/XYZ/Lab 转换与 D65 参考白。
+
+## AI 使用说明
+
+本项目使用 AI 编程工具辅助代码生成、接口设计、测试与文档；
+选题、技术路径（CIEDE2000 选型、像素矩阵输入、抖动默认关等）
+与质量把关由参赛者本人掌握，关键公式用公开参考向量验证。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
