@@ -3,6 +3,21 @@
 All notable changes to MoonBead are recorded here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+### Added
+- Crafting-session support (`session.mbt`): progress save/restore
+  (`mark_rows_done`, `mark_code_done`, `export_progress` /
+  `import_progress`, `remaining_counts`, `export_remaining_text`,
+  `progress_ratio`) for beading half-and-half across sittings.
+- Anti-misread guides: `row_guide` / `column_guide` run-length
+  spelling and `export_text_guided` four-sided coordinates with a
+  current-row marker.
+- `similar_color_warnings` flags used color pairs closer than a
+  CIEDE2000 threshold (tray confusion risk); `codes_by_usage`
+  orders codes most-used first.
+- Tests: 20 -> 23 (progress round-trip, guides, similar colors).
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

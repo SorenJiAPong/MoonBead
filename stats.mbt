@@ -8,6 +8,11 @@ pub(all) struct BeadCount {
 ///|
 /// Count beads per color code, most-used first. Empty cells (-1) are
 /// skipped. Invariant: the counts sum to the number of non-empty cells.
+///
+/// Example:
+///   for c in @moonbead.bead_counts(pattern, palette) {
+///     println("\{c.code}: \{c.count}") // shopping list, most-used first
+///   }
 pub fn bead_counts(
   pattern : Pattern,
   palette : Array[BeadColor],

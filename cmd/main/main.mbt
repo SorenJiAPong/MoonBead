@@ -77,4 +77,21 @@ fn main {
     println("  \{g.code}: \{g.positions.length()} positions")
   }
   println(@moonbead.board_fit_report(pattern))
+  // Session: bead half today, save progress, resume tomorrow.
+  let progress = @moonbead.mark_rows_done(@moonbead.new_progress(), 5)
+  println(
+    "Progress after top half: \{@moonbead.progress_ratio(pattern, palette, progress)}",
+  )
+  println(@moonbead.export_remaining_text(pattern, palette, progress))
+  println("Save file:")
+  println(@moonbead.export_progress(progress))
+  // Anti-misread guides: one row spelled out, guided chart.
+  println(@moonbead.row_guide(pattern, palette, 4))
+  println(@moonbead.export_text_guided(pattern, palette, highlight_row=4))
+  // Similar-color tray confusion warnings.
+  let warnings = @moonbead.similar_color_warnings(pattern, palette)
+  println("Similar-color warnings: \{warnings.length()}")
+  for w in warnings {
+    println("  \{w.code_a} vs \{w.code_b}: delta E \{w.delta_e}")
+  }
 }

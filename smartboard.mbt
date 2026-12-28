@@ -28,6 +28,11 @@ pub(all) struct ColorPositions {
 /// "don't bead the background" works on a smart board.
 /// Invariant: position counts sum to `total_beads(pattern)`, and
 /// every non-empty cell appears in exactly one group.
+///
+/// Example:
+///   for g in @moonbead.positions_by_color(pattern, palette) {
+///     // light g.positions on the board, place color g.code, repeat
+///   }
 pub fn positions_by_color(
   pattern : Pattern,
   palette : Array[BeadColor],

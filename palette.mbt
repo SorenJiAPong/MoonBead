@@ -76,6 +76,10 @@ pub fn nearest_index(palette : Array[BeadColor], target : Lab) -> Int32 {
 ///|
 /// Map an sRGB color to the nearest bead color code, or "" if the
 /// palette is empty.
+///
+/// Example:
+///   let code = @moonbead.nearest_code(palette, @moonbead.Rgb::new(220, 40, 40))
+///   // code is the perceptually closest chart entry, e.g. "A1"
 pub fn nearest_code(palette : Array[BeadColor], rgb : Rgb) -> String {
   let idx = nearest_index(palette, rgb.to_lab())
   if idx < 0 {

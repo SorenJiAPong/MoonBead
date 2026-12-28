@@ -33,6 +33,10 @@ pub(all) struct Pattern {
 /// space before nearest-color mapping, which smooths gradients at the
 /// cost of speckle. Dithering is off by default: flat cartoon-style
 /// artwork usually looks cleaner without it.
+///
+/// Example:
+///   let pattern = @moonbead.quantize(pixels, 1200, 1000, 100, 83, palette)
+///   // pattern.width == 100, cells hold palette indices or -1
 pub fn quantize(
   pixels : Array[Pixel],
   src_width : Int32,

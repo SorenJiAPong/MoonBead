@@ -54,6 +54,19 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
 - **限色**（`limit.mbt`）：`limit_colors` 把用色压到上限以内——反复合并
   CIEDE2000 最接近的一对颜色，少用色并入多用色；不产生色卡外颜色、
   不移动格子、结果确定。少买几包豆、少分拣几色。
+- **拼豆进度**（`session.mbt`）：大图拼一半一半、分两次——
+  `mark_rows_done` 标记已拼行、`mark_code_done` 标记已拼完的颜色，
+  `remaining_counts`/`export_remaining_text` 给出剩余清单（用量降序，
+  拼完的颜色直接消失），`export_progress`/`import_progress`
+  把进度存成几行文本、明天恢复接着拼；`progress_ratio` 报完成比例。
+- **防看岔引导**（`session.mbt`）：`row_guide`/`column_guide` 把一行/一列
+  念成游程（`H7 x3, A1 x5`），不用逐格数；`export_text_guided`
+  四边都有坐标（列号上下、行号左右）、每 10 格分隔、当前行 `>>` 标记，
+  从豆盘抬头回来一眼找到位置。
+- **相近色警告**（`session.mbt`）：`similar_color_warnings` 检查图纸实际
+  用到的颜色对，CIEDE2000 小于阈值（默认 5）就警告——两色太接近，
+  在豆盘里容易拿混；带每色颗数，合并与否由拼的人决定。
+  `codes_by_usage` 按用量降序排色号，摆豆盘/智能板逐色点亮同序。
 
 ## 安装
 
@@ -71,7 +84,7 @@ cd MoonBead
 ## 快速开始
 
 ```bash
-moon test          # 运行全部测试（20 个）
+moon test          # 运行全部测试（23 个）
 moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单 + 新功能演示
 ```
 
@@ -124,6 +137,16 @@ let light_json = @moonbead.export_positions_json(capped, owned)
 let fit = @moonbead.board_fit_report(capped)  // 52/104 规格校验
 // 镜像（烫画转印）+ 裁空边
 let print_ready = pattern.flip_horizontal().crop_empty()
+// 进度：拼完上半部分，存档明天恢复，剩余清单照着拼
+let progress = @moonbead.mark_rows_done(@moonbead.new_progress(), 50)
+let save = @moonbead.export_progress(progress)
+let resumed = @moonbead.import_progress(save)
+let left = @moonbead.export_remaining_text(capped, owned, resumed)
+// 防看岔：逐行游程 + 四边坐标当前行标记
+let guide = @moonbead.row_guide(capped, owned, 51)
+let chart = @moonbead.export_text_guided(capped, owned, highlight_row=51)
+// 相近色：开拼前先看哪两色容易拿混
+let warnings = @moonbead.similar_color_warnings(capped, owned)
 ```
 
 真实色卡由调用方以数据形式传入（`BeadColor::new(code, name, rgb)`），
@@ -158,6 +181,24 @@ let print_ready = pattern.flip_horizontal().crop_empty()
   所以选色用感知色差 CIEDE2000 而不是省事的 RGB 距离，限色
   合并也按色差最小的一对先合、且可测保真度（mean_delta_e）——
   省颜色可以，但不能悄悄牺牲还原度，偏多少要能算出来给人看。
+
+## 真实场景完整流程（店里拼一张 100×100）
+
+1. **选图定规格**：店里最大 100×100，`board_fit_report` 确认一块
+   104×104 智能板放得下，不用拼板拼接；背景完整生成标好色号，
+   拼不拼背景自己选（`apply_background` 的 `RemoveBorder`）。
+2. **开拼前检查**：`similar_color_warnings` 看哪两色太接近容易拿混，
+   要合并用 `limit_colors`；`bead_counts`/`codes_by_usage` 按用量
+   降序摆豆盘；`mean_delta_e` 确认图纸还原度。
+3. **第一天拼一半**：智能板用 `positions_by_color` 逐色点亮跟着灯拼；
+   纸质图纸用 `export_text_guided` 四边坐标 + 当前行标记，
+   拿不准的行用 `row_guide` 念游程核对，不逐格数。
+4. **收工存档**：`mark_rows_done(progress, 50)` 标记上半部分，
+   `export_progress` 存成几行文本；`export_remaining_text`
+   看还剩哪些色、各多少颗。
+5. **第二天恢复**：`import_progress` 读回存档，剩余清单只剩没拼的，
+   接着拼下半部分；拼完店员帮忙烫。起码一天的活，看岔一格返工
+   成本高，所以坐标、分隔、游程、逐色点亮层层防错。
 
 ## 设计选择
 

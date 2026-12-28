@@ -55,6 +55,10 @@ pub fn export_json(pattern : Pattern, palette : Array[BeadColor]) -> String {
 /// every 10 columns and a dashed separator line every 10 rows, matching
 /// the red guide lines crafters use on printed charts.
 /// Empty cells are shown as "..".
+///
+/// Example:
+///   println(@moonbead.export_text(pattern, palette))
+///   // coordinates on top/left, "|" every 10 columns
 pub fn export_text(pattern : Pattern, palette : Array[BeadColor]) -> String {
   let mut s = ""
   // Column header (1-based, padded to code width).
