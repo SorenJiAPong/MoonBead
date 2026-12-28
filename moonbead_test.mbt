@@ -167,3 +167,184 @@ test "export formats carry coordinates and codes" {
   inspect(text.contains("H1"), content="true")
   inspect(text.contains("A1"), content="true")
 }
+
+///|
+test "lab known values for remaining primaries" {
+  // Standard sRGB -> CIELAB (D65) reference values.
+  let green = @moonbead.Rgb::new(0, 255, 0).to_lab()
+  inspect(approx(green.l, 87.73, 0.05), content="true")
+  inspect(approx(green.a, -86.18, 0.1), content="true")
+  inspect(approx(green.b, 83.18, 0.1), content="true")
+  let yellow = @moonbead.Rgb::new(255, 255, 0).to_lab()
+  inspect(approx(yellow.l, 97.14, 0.05), content="true")
+  inspect(approx(yellow.a, -21.56, 0.1), content="true")
+  inspect(approx(yellow.b, 94.48, 0.1), content="true")
+  let black = @moonbead.Rgb::new(0, 0, 0).to_lab()
+  inspect(approx(black.l, 0.0, 0.01), content="true")
+  // Out-of-range channels clamp instead of producing nonsense.
+  let clamped = @moonbead.Rgb::new(300, -5, 128)
+  inspect(clamped.r, content="255")
+  inspect(clamped.g, content="0")
+}
+
+///|
+test "cross-brand code translation" {
+  let refs = @moonbead.demo_cross_refs()
+  inspect(@moonbead.cross_code(refs, "MARD", "H7", "COCO"), content="C02")
+  inspect(@moonbead.cross_code(refs, "COCO", "C02", "MARD"), content="H7")
+  // Same brand returns the code itself when it exists.
+  inspect(@moonbead.cross_code(refs, "MARD", "H1", "MARD"), content="H1")
+  // No equivalent in target brand: empty, never a guessed substitute.
+  inspect(@moonbead.cross_code(refs, "MARD", "H1", "Panpan"), content="")
+  // Unknown code / empty table.
+  inspect(@moonbead.cross_code(refs, "MARD", "ZZ", "COCO"), content="")
+  inspect(@moonbead.cross_code([], "MARD", "H1", "COCO"), content="")
+  inspect(@moonbead.canonical_code(refs, "COCO", "C03"), content="A1")
+  inspect(@moonbead.canonical_code(refs, "COCO", "ZZ"), content="")
+  inspect(@moonbead.brand_coverage(refs, "COCO"), content="3")
+  inspect(@moonbead.brand_coverage(refs, "Panpan"), content="1")
+  inspect(@moonbead.ref_brands(refs).length(), content="5")
+}
+
+///|
+test "background modes: border flood fill preserves enclosed color" {
+  let palette = @moonbead.demo_palette()
+  // 5x5: white border, black ring, white center enclosed by the ring.
+  // Removing the border background must empty the border only; the
+  // enclosed white center is not reachable from the edge.
+  let w = 0 // H1 white index in demo palette
+  let k = 3 // H7 black index
+  let pattern : @moonbead.Pattern = {
+    width: 5,
+    height: 5,
+    cells: [
+      w, w, w, w, w, w, k, k, k, w, w, k, w, k, w, w, k, k, k, w, w, w, w, w, w,
+    ],
+  }
+  let removed = @moonbead.apply_background(pattern, palette, RemoveBorder)
+  inspect(removed.cells[0], content="-1")
+  inspect(removed.cells[4], content="-1")
+  inspect(removed.cells[12], content="0") // enclosed center survives
+  inspect(@moonbead.total_beads(removed), content="9")
+  // Input pattern is untouched.
+  inspect(pattern.cells[0], content="0")
+  // KeepAll / TransparentEmpty are explicit no-ops.
+  let kept = @moonbead.apply_background(pattern, palette, KeepAll)
+  inspect(@moonbead.total_beads(kept), content="25")
+  // FillEmpty fills only empty cells; bad index is a no-op.
+  let filled = @moonbead.apply_background(
+    removed,
+    palette,
+    FillEmpty,
+    fill_index=3,
+  )
+  inspect(@moonbead.total_beads(filled), content="25")
+  inspect(filled.cells[0], content="3")
+  let unfilled = @moonbead.apply_background(
+    removed,
+    palette,
+    FillEmpty,
+    fill_index=99,
+  )
+  inspect(@moonbead.total_beads(unfilled), content="9")
+  // All-empty and single-cell patterns do not crash.
+  let empty : @moonbead.Pattern = { width: 2, height: 2, cells: [-1, -1, -1, -1] }
+  inspect(
+    @moonbead.total_beads(@moonbead.apply_background(empty, palette, RemoveBorder)),
+    content="0",
+  )
+  let single : @moonbead.Pattern = { width: 1, height: 1, cells: [3] }
+  inspect(
+    @moonbead.total_beads(@moonbead.apply_background(single, palette, RemoveBorder)),
+    content="0",
+  )
+}
+
+///|
+test "color limiting merges closest colors deterministically" {
+  let palette = @moonbead.demo_palette()
+  // Pattern using white, light gray, dark gray, black, red.
+  let pattern : @moonbead.Pattern = {
+    width: 6,
+    height: 1,
+    cells: [0, 1, 2, 3, 4, -1],
+  }
+  inspect(@moonbead.used_color_count(pattern), content="5")
+  // Cap above current count: unchanged.
+  let same = @moonbead.limit_colors(pattern, palette, 24)
+  inspect(@moonbead.used_color_count(same), content="5")
+  inspect(same.cells[4], content="4")
+  // Cap to 2: grays fold into neighbors, red/black/white survive longest;
+  // empty cell stays empty and total beads are conserved.
+  let limited = @moonbead.limit_colors(pattern, palette, 2)
+  inspect(@moonbead.used_color_count(limited), content="2")
+  inspect(limited.cells[5], content="-1")
+  inspect(@moonbead.total_beads(limited), content="5")
+  // Cap to 1 and invalid cap both yield a single color.
+  inspect(
+    @moonbead.used_color_count(@moonbead.limit_colors(pattern, palette, 1)),
+    content="1",
+  )
+  inspect(
+    @moonbead.used_color_count(@moonbead.limit_colors(pattern, palette, 0)),
+    content="1",
+  )
+  // Deterministic: same input, same output.
+  let again = @moonbead.limit_colors(pattern, palette, 2)
+  for i in 0..<6 {
+    inspect(again.cells[i] == limited.cells[i], content="true")
+  }
+  // Empty pattern stays empty.
+  let empty : @moonbead.Pattern = { width: 2, height: 1, cells: [-1, -1] }
+  inspect(
+    @moonbead.used_color_count(@moonbead.limit_colors(empty, palette, 1)),
+    content="0",
+  )
+}
+
+///|
+test "paginated export keeps global coordinates" {
+  let palette = @moonbead.demo_palette()
+  // 100x76 chart on 52x52 pegboards -> 2x2 = 4 pages.
+  let cells : Array[Int32] = []
+  for _ in 0..<(100 * 76) {
+    cells.push(0)
+  }
+  let pattern : @moonbead.Pattern = { width: 100, height: 76, cells }
+  let pages = @moonbead.export_pages(pattern, palette, 52, 52)
+  inspect(pages.length(), content="4")
+  inspect(pages[0].contains("Page 1/4"), content="true")
+  inspect(pages[0].contains("cols 1-52 rows 1-52"), content="true")
+  inspect(pages[3].contains("Page 4/4"), content="true")
+  inspect(pages[3].contains("cols 53-100 rows 53-76"), content="true")
+  // Global coordinates: last page shows column 100, not a renumbered 48.
+  inspect(pages[3].contains("100"), content="true")
+  // Exact fit is one page; oversized page is one page; empty is none.
+  let small : @moonbead.Pattern = { width: 4, height: 3, cells: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+  inspect(@moonbead.export_pages(small, palette, 4, 3).length(), content="1")
+  inspect(@moonbead.export_pages(small, palette, 52, 52).length(), content="1")
+  inspect(@moonbead.export_pages(small, palette, 0, 0).length(), content="1")
+  let empty : @moonbead.Pattern = { width: 0, height: 0, cells: [] }
+  inspect(@moonbead.export_pages(empty, palette, 52, 52).length(), content="0")
+}
+
+///|
+test "quantize edge cases" {
+  let palette = @moonbead.demo_palette()
+  // Degenerate dimensions yield an empty pattern, not a crash.
+  let none = @moonbead.quantize([], 0, 0, 4, 4, palette)
+  inspect(none.width, content="0")
+  inspect(@moonbead.total_beads(none), content="0")
+  // Upscaling: 1x1 source onto a 3x3 grid fills every cell.
+  let one = [@moonbead.Pixel::solid(230, 30, 30)]
+  let up = @moonbead.quantize(one, 1, 1, 3, 3, palette)
+  inspect(@moonbead.total_beads(up), content="9")
+  inspect(up.cells[4], content="4") // A1 red
+  // Fully transparent source yields all-empty cells.
+  let ghost : Array[@moonbead.Pixel] = [{ r: 255, g: 0, b: 0, a: 0 }]
+  let g = @moonbead.quantize(ghost, 1, 1, 2, 2, palette)
+  inspect(@moonbead.total_beads(g), content="0")
+  // Empty palette: cells become -1 via nearest_index, no crash.
+  let nopal = @moonbead.quantize(one, 1, 1, 1, 1, [])
+  inspect(nopal.cells[0], content="-1")
+}
