@@ -70,4 +70,11 @@ fn main {
     "Mirrored+cropped: \{mirrored.width}x\{mirrored.height}, " +
     "\{@moonbead.total_beads(mirrored)} beads",
   )
+  // Smart board: per-color positions for LED light-up, board fit.
+  let groups = @moonbead.positions_by_color(pattern, palette)
+  println("Smart board color groups: \{groups.length()}")
+  for g in groups {
+    println("  \{g.code}: \{g.positions.length()} positions")
+  }
+  println(@moonbead.board_fit_report(pattern))
 }

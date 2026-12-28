@@ -44,6 +44,13 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
   90° 旋转、裁空边；`cell_at`/`code_at` 安全取格。
 - **保真度量**（`quality.mbt`）：`mean_delta_e`/`max_delta_e`
   量化成品与原图的感知色差，买豆前先知道图纸偏多少。
+- **智能拼豆板**（`smartboard.mbt`）：智能板是 104×104 LED 板，蓝牙连
+  App，选一个颜色板子只点亮该颜色的位置，跟着灯拼不用数格子。
+  `positions_by_color` 按颜色分组导出每色全部坐标（阅读顺序、1 起编号，
+  与用豆清单同序），`positions_of` 取单色位置，`export_positions_json`
+  输出 App 逐色点亮所需 JSON；空格不进任何组——不拼背景就是不亮。
+  `board_fit`/`boards_needed`/`board_fit_report` 按 52×52 / 104×104
+  规格（MARD 色号）校验图纸放不放得下、要几块板。
 - **限色**（`limit.mbt`）：`limit_colors` 把用色压到上限以内——反复合并
   CIEDE2000 最接近的一对颜色，少用色并入多用色；不产生色卡外颜色、
   不移动格子、结果确定。少买几包豆、少分拣几色。
@@ -64,7 +71,7 @@ cd MoonBead
 ## 快速开始
 
 ```bash
-moon test          # 运行全部测试（18 个）
+moon test          # 运行全部测试（20 个）
 moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单 + 新功能演示
 ```
 
@@ -111,6 +118,10 @@ let coco = @moonbead.cross_code(refs, "MARD", "H7", "COCO")
 let parsed = @moonbead.parse_palette_csv(csv_text)
 // 保真度：成品与原图的平均感知色差
 let score = @moonbead.mean_delta_e(pattern, owned, pixels)
+// 智能板：按颜色分组坐标，App 逐色点亮
+let groups = @moonbead.positions_by_color(capped, owned)
+let light_json = @moonbead.export_positions_json(capped, owned)
+let fit = @moonbead.board_fit_report(capped)  // 52/104 规格校验
 // 镜像（烫画转印）+ 裁空边
 let print_ready = pattern.flip_horizontal().crop_empty()
 ```
@@ -135,6 +146,14 @@ let print_ready = pattern.flip_horizontal().crop_empty()
   完整背景生成出来、标好色号，拼不拼是拼的人自己的选择，
   不能由工具自作主张删掉。所以背景处理是显式模式（全拼/留空/
   去边框背景/填色），默认完整保留。
+- **大图起码拼一天**：店里最大 100×100，一般拼一半一半、分两次，
+  起码拼一天，店员帮忙烫。拼这么久，看岔一格返工成本极高，所以
+  防看岔是硬需求：坐标、每 10 格分隔、分页保留全局坐标。现在店里
+  有智能拼豆板（104×104 LED 板，蓝牙连 App，选一个颜色只亮该颜色
+  位置，跟着灯拼不用数格子），看岔问题被硬件解决了——但前提是
+  图纸数据能按颜色分组喂给板子，所以本库提供 `positions_by_color`
+  逐色坐标导出和 52×52 / 104×104 规格校验，100×100 图纸正好放进
+  一块 104 智能板，不用拼板拼接。
 - **图纸要还原原图**：做图纸图的是还原和清晰，不是图方便。
   所以选色用感知色差 CIEDE2000 而不是省事的 RGB 距离，限色
   合并也按色差最小的一对先合、且可测保真度（mean_delta_e）——

@@ -491,3 +491,72 @@ test "invariants on pseudo-random patterns" {
     inspect(mean >= 0.0 && mean < 100.0, content="true")
   }
 }
+
+///|
+test "positions by color for smart board light-up" {
+  let palette = @moonbead.demo_palette()
+  // 3x2: H7 . A1 / A1 H7 H7  (indices into demo palette: H7=3, A1=4)
+  let p : @moonbead.Pattern = {
+    width: 3,
+    height: 2,
+    cells: [3, -1, 4, 4, 3, 3],
+  }
+  let groups = @moonbead.positions_by_color(p, palette)
+  inspect(groups.length(), content="2")
+  // Most-used first, matching bead_counts order.
+  inspect(groups[0].code, content="H7")
+  inspect(groups[0].positions.length(), content="3")
+  inspect(groups[1].code, content="A1")
+  inspect(groups[1].positions.length(), content="2")
+  // Reading order, 1-based coordinates.
+  inspect(groups[0].positions[0].0, content="1")
+  inspect(groups[0].positions[0].1, content="1")
+  inspect(groups[0].positions[1].0, content="2")
+  inspect(groups[0].positions[1].1, content="2")
+  inspect(groups[0].positions[2].0, content="3")
+  inspect(groups[0].positions[2].1, content="2")
+  // Invariant: counts sum to total beads, empty cell in no group.
+  let mut sum = 0
+  for g in groups {
+    sum += g.positions.length()
+  }
+  inspect(sum, content="5")
+  inspect(@moonbead.total_beads(p), content="5")
+  // Single-color lookup; unused code lights nothing.
+  inspect(@moonbead.positions_of(p, palette, "A1").length(), content="2")
+  inspect(@moonbead.positions_of(p, palette, "H1").length(), content="0")
+  // JSON export carries code, count and positions.
+  let json = @moonbead.export_positions_json(p, palette)
+  inspect(json.contains("\"code\": \"H7\""), content="true")
+  inspect(json.contains("[1, 1]"), content="true")
+  inspect(json.contains("\"count\": 3"), content="true")
+}
+
+///|
+test "board fit 52 / 104 / split" {
+  let small : @moonbead.Pattern = { width: 52, height: 52, cells: [], }
+  let shop_max : @moonbead.Pattern = { width: 100, height: 100, cells: [], }
+  let full : @moonbead.Pattern = { width: 104, height: 104, cells: [], }
+  let over : @moonbead.Pattern = { width: 105, height: 60, cells: [], }
+  let empty : @moonbead.Pattern = { width: 0, height: 0, cells: [], }
+  inspect(
+    @moonbead.board_fit_report(small),
+    content="52x52: fits one 52x52 board",
+  )
+  inspect(
+    @moonbead.board_fit_report(shop_max),
+    content="100x100: fits one 104x104 smart board; on 52x52 boards needs 2x2",
+  )
+  inspect(
+    @moonbead.board_fit_report(full).contains("104x104 smart board"),
+    content="true",
+  )
+  inspect(
+    @moonbead.board_fit_report(over).contains("larger than 104x104"),
+    content="true",
+  )
+  inspect(@moonbead.boards_needed(shop_max, 52, 52).0, content="2")
+  inspect(@moonbead.boards_needed(shop_max, 104, 104).0, content="1")
+  inspect(@moonbead.boards_needed(over, 104, 104).0, content="2")
+  inspect(@moonbead.boards_needed(empty, 52, 52).0, content="0")
+}

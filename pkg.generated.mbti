@@ -6,6 +6,12 @@ pub fn apply_background(Pattern, Array[BeadColor], BackgroundMode, fill_index? :
 
 pub fn bead_counts(Pattern, Array[BeadColor]) -> Array[BeadCount]
 
+pub fn board_fit(Pattern) -> BoardFit
+
+pub fn board_fit_report(Pattern) -> String
+
+pub fn boards_needed(Pattern, Int32, Int32) -> (Int32, Int32)
+
 pub fn brand_coverage(Array[CrossRef], String) -> Int32
 
 pub fn canonical_code(Array[CrossRef], String, String) -> String
@@ -21,6 +27,8 @@ pub fn demo_palette() -> Array[BeadColor]
 pub fn export_json(Pattern, Array[BeadColor]) -> String
 
 pub fn export_pages(Pattern, Array[BeadColor], Int32, Int32) -> Array[String]
+
+pub fn export_positions_json(Pattern, Array[BeadColor]) -> String
 
 pub fn export_text(Pattern, Array[BeadColor]) -> String
 
@@ -43,6 +51,10 @@ pub fn palette_to_csv(Array[BeadColor]) -> String
 pub fn parse_hex(String) -> Rgb?
 
 pub fn parse_palette_csv(String) -> PaletteParse
+
+pub fn positions_by_color(Pattern, Array[BeadColor]) -> Array[ColorPositions]
+
+pub fn positions_of(Pattern, Array[BeadColor], String) -> Array[(Int32, Int32)]
 
 pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
 
@@ -75,9 +87,20 @@ pub(all) struct BeadCount {
   count : Int32
 }
 
+pub(all) enum BoardFit {
+  Fits52
+  Fits104
+  NeedsSplit
+}
+
 pub(all) struct BrandCode {
   brand : String
   code : String
+}
+
+pub(all) struct ColorPositions {
+  code : String
+  positions : Array[(Int32, Int32)]
 }
 
 pub(all) struct CrossRef {
