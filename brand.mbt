@@ -120,25 +120,25 @@ pub fn demo_cross_refs() -> Array[CrossRef] {
     {
       canonical: "H1",
       aliases: [
-        { brand: "MARD", code: "H1" },
-        { brand: "COCO", code: "C01" },
-        { brand: "Manman", code: "M01" },
+        { brand: "MARD", code: "H1", },
+        { brand: "COCO", code: "C01", },
+        { brand: "Manman", code: "M01", },
       ],
     },
     {
       canonical: "H7",
       aliases: [
-        { brand: "MARD", code: "H7" },
-        { brand: "COCO", code: "C02" },
-        { brand: "Panpan", code: "P02" },
+        { brand: "MARD", code: "H7", },
+        { brand: "COCO", code: "C02", },
+        { brand: "Panpan", code: "P02", },
       ],
     },
     {
       canonical: "A1",
       aliases: [
-        { brand: "MARD", code: "A1" },
-        { brand: "COCO", code: "C03" },
-        { brand: "Mixiaowo", code: "X03" },
+        { brand: "MARD", code: "A1", },
+        { brand: "COCO", code: "C03", },
+        { brand: "Mixiaowo", code: "X03", },
       ],
     },
   ]

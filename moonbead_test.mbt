@@ -248,14 +248,22 @@ test "background modes: border flood fill preserves enclosed color" {
   )
   inspect(@moonbead.total_beads(unfilled), content="9")
   // All-empty and single-cell patterns do not crash.
-  let empty : @moonbead.Pattern = { width: 2, height: 2, cells: [-1, -1, -1, -1] }
+  let empty : @moonbead.Pattern = {
+    width: 2,
+    height: 2,
+    cells: [-1, -1, -1, -1],
+  }
   inspect(
-    @moonbead.total_beads(@moonbead.apply_background(empty, palette, RemoveBorder)),
+    @moonbead.total_beads(
+      @moonbead.apply_background(empty, palette, RemoveBorder),
+    ),
     content="0",
   )
-  let single : @moonbead.Pattern = { width: 1, height: 1, cells: [3] }
+  let single : @moonbead.Pattern = { width: 1, height: 1, cells: [3], }
   inspect(
-    @moonbead.total_beads(@moonbead.apply_background(single, palette, RemoveBorder)),
+    @moonbead.total_beads(
+      @moonbead.apply_background(single, palette, RemoveBorder),
+    ),
     content="0",
   )
 }
@@ -295,7 +303,7 @@ test "color limiting merges closest colors deterministically" {
     inspect(again.cells[i] == limited.cells[i], content="true")
   }
   // Empty pattern stays empty.
-  let empty : @moonbead.Pattern = { width: 2, height: 1, cells: [-1, -1] }
+  let empty : @moonbead.Pattern = { width: 2, height: 1, cells: [-1, -1], }
   inspect(
     @moonbead.used_color_count(@moonbead.limit_colors(empty, palette, 1)),
     content="0",
@@ -310,7 +318,7 @@ test "paginated export keeps global coordinates" {
   for _ in 0..<(100 * 76) {
     cells.push(0)
   }
-  let pattern : @moonbead.Pattern = { width: 100, height: 76, cells }
+  let pattern : @moonbead.Pattern = { width: 100, height: 76, cells, }
   let pages = @moonbead.export_pages(pattern, palette, 52, 52)
   inspect(pages.length(), content="4")
   inspect(pages[0].contains("Page 1/4"), content="true")
@@ -320,11 +328,15 @@ test "paginated export keeps global coordinates" {
   // Global coordinates: last page shows column 100, not a renumbered 48.
   inspect(pages[3].contains("100"), content="true")
   // Exact fit is one page; oversized page is one page; empty is none.
-  let small : @moonbead.Pattern = { width: 4, height: 3, cells: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+  let small : @moonbead.Pattern = {
+    width: 4,
+    height: 3,
+    cells: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
   inspect(@moonbead.export_pages(small, palette, 4, 3).length(), content="1")
   inspect(@moonbead.export_pages(small, palette, 52, 52).length(), content="1")
   inspect(@moonbead.export_pages(small, palette, 0, 0).length(), content="1")
-  let empty : @moonbead.Pattern = { width: 0, height: 0, cells: [] }
+  let empty : @moonbead.Pattern = { width: 0, height: 0, cells: [], }
   inspect(@moonbead.export_pages(empty, palette, 52, 52).length(), content="0")
 }
 
@@ -341,7 +353,7 @@ test "quantize edge cases" {
   inspect(@moonbead.total_beads(up), content="9")
   inspect(up.cells[4], content="4") // A1 red
   // Fully transparent source yields all-empty cells.
-  let ghost : Array[@moonbead.Pixel] = [{ r: 255, g: 0, b: 0, a: 0 }]
+  let ghost : Array[@moonbead.Pixel] = [{ r: 255, g: 0, b: 0, a: 0, }]
   let g = @moonbead.quantize(ghost, 1, 1, 2, 2, palette)
   inspect(@moonbead.total_beads(g), content="0")
   // Empty palette: cells become -1 via nearest_index, no crash.

@@ -38,7 +38,7 @@ pub fn apply_background(
   let cells = pattern.cells.copy()
   match mode {
     KeepAll | TransparentEmpty => ()
-    FillEmpty => {
+    FillEmpty =>
       if fill_index >= 0 && fill_index < palette.length() {
         for i in 0..<cells.length() {
           if cells[i] < 0 {
@@ -46,7 +46,6 @@ pub fn apply_background(
           }
         }
       }
-    }
     RemoveBorder => remove_border_background(pattern, cells)
   }
   { width: pattern.width, height: pattern.height, cells, }
@@ -126,9 +125,7 @@ fn remove_border_background(pattern : Pattern, cells : Array[Int32]) -> Unit {
     cells[i] = -1
     let gx = i % w
     let gy = i / w
-    let neighbors = [
-      (gx + 1, gy), (gx - 1, gy), (gx, gy + 1), (gx, gy - 1),
-    ]
+    let neighbors = [(gx + 1, gy), (gx - 1, gy), (gx, gy + 1), (gx, gy - 1)]
     for (nx, ny) in neighbors {
       if nx >= 0 && nx < w && ny >= 0 && ny < h {
         let ni = ny * w + nx

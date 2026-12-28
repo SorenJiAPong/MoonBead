@@ -2,17 +2,31 @@
 package "SorenJiAPong/moonbead"
 
 // Values
+pub fn apply_background(Pattern, Array[BeadColor], BackgroundMode, fill_index? : Int32) -> Pattern
+
 pub fn bead_counts(Pattern, Array[BeadColor]) -> Array[BeadCount]
 
+pub fn brand_coverage(Array[CrossRef], String) -> Int32
+
+pub fn canonical_code(Array[CrossRef], String, String) -> String
+
+pub fn cross_code(Array[CrossRef], String, String, String) -> String
+
 pub fn delta_e_2000(Lab, Lab) -> Double
+
+pub fn demo_cross_refs() -> Array[CrossRef]
 
 pub fn demo_palette() -> Array[BeadColor]
 
 pub fn export_json(Pattern, Array[BeadColor]) -> String
 
+pub fn export_pages(Pattern, Array[BeadColor], Int32, Int32) -> Array[String]
+
 pub fn export_text(Pattern, Array[BeadColor]) -> String
 
 pub fn finished_size_cm(Pattern, Double) -> (Double, Double)
+
+pub fn limit_colors(Pattern, Array[BeadColor], Int32) -> Pattern
 
 pub fn nearest_code(Array[BeadColor], Rgb) -> String
 
@@ -22,11 +36,22 @@ pub fn palette_subset(Array[BeadColor], Array[String]) -> Array[BeadColor]
 
 pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
 
+pub fn ref_brands(Array[CrossRef]) -> Array[String]
+
 pub fn total_beads(Pattern) -> Int32
+
+pub fn used_color_count(Pattern) -> Int32
 
 // Errors
 
 // Types and methods
+pub(all) enum BackgroundMode {
+  KeepAll
+  TransparentEmpty
+  RemoveBorder
+  FillEmpty
+}
+
 pub(all) struct BeadColor {
   code : String
   name : String
@@ -38,6 +63,16 @@ pub fn BeadColor::new(String, String, Rgb) -> Self
 pub(all) struct BeadCount {
   code : String
   count : Int32
+}
+
+pub(all) struct BrandCode {
+  brand : String
+  code : String
+}
+
+pub(all) struct CrossRef {
+  canonical : String
+  aliases : Array[BrandCode]
 }
 
 pub(all) struct Lab {
