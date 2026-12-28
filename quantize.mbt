@@ -10,6 +10,7 @@ pub(all) struct Pixel {
 }
 
 ///|
+/// An opaque pixel (alpha 255).
 pub fn Pixel::solid(r : Int32, g : Int32, b : Int32) -> Pixel {
   { r, g, b, a: 255, }
 }
@@ -80,6 +81,13 @@ pub fn quantize(
       work_a.push(sa / n)
     }
   }
+  // Nearest-color cache keyed by packed RGB. Flat artwork reuses the
+  // same averaged colors across thousands of cells; without the cache
+  // every cell pays a full CIEDE2000 scan over the whole chart.
+  // Dithering perturbs colors per cell, so the cache simply misses
+  // more often there; results are identical either way.
+  let cache_keys : Array[Int32] = []
+  let cache_vals : Array[Int32] = []
   for gy in 0..<grid_height {
     for gx in 0..<grid_width {
       let i = gy * grid_width + gx
@@ -92,7 +100,18 @@ pub fn quantize(
         round_clamp(work_g[i]),
         round_clamp(work_b[i]),
       )
-      let idx = nearest_index(palette, rgb.to_lab())
+      let key = rgb.r * 65536 + rgb.g * 256 + rgb.b
+      let mut idx = -2
+      for k in 0..<cache_keys.length() {
+        if cache_keys[k] == key {
+          idx = cache_vals[k]
+        }
+      }
+      if idx == -2 {
+        idx = nearest_index(palette, rgb.to_lab())
+        cache_keys.push(key)
+        cache_vals.push(idx)
+      }
       cells.push(idx)
       if dither && idx >= 0 {
         let chosen = palette[idx].rgb

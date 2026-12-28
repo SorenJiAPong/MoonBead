@@ -26,6 +26,7 @@ fn clamp255(v : Int32) -> Int32 {
 }
 
 ///|
+/// Construct an Rgb, clamping each channel into 0-255.
 pub fn Rgb::new(r : Int32, g : Int32, b : Int32) -> Rgb {
   { r: clamp255(r), g: clamp255(g), b: clamp255(b), }
 }

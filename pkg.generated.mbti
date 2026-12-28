@@ -28,11 +28,21 @@ pub fn finished_size_cm(Pattern, Double) -> (Double, Double)
 
 pub fn limit_colors(Pattern, Array[BeadColor], Int32) -> Pattern
 
+pub fn max_delta_e(Pattern, Array[BeadColor], Array[Pixel]) -> Double
+
+pub fn mean_delta_e(Pattern, Array[BeadColor], Array[Pixel]) -> Double
+
 pub fn nearest_code(Array[BeadColor], Rgb) -> String
 
 pub fn nearest_index(Array[BeadColor], Lab) -> Int32
 
 pub fn palette_subset(Array[BeadColor], Array[String]) -> Array[BeadColor]
+
+pub fn palette_to_csv(Array[BeadColor]) -> String
+
+pub fn parse_hex(String) -> Rgb?
+
+pub fn parse_palette_csv(String) -> PaletteParse
 
 pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
 
@@ -81,11 +91,22 @@ pub(all) struct Lab {
   b : Double
 }
 
+pub(all) struct PaletteParse {
+  colors : Array[BeadColor]
+  rejected : Int32
+}
+
 pub(all) struct Pattern {
   width : Int32
   height : Int32
   cells : Array[Int32]
 }
+pub fn Pattern::cell_at(Self, Int32, Int32) -> Int32
+pub fn Pattern::code_at(Self, Array[BeadColor], Int32, Int32) -> String
+pub fn Pattern::crop_empty(Self) -> Self
+pub fn Pattern::flip_horizontal(Self) -> Self
+pub fn Pattern::flip_vertical(Self) -> Self
+pub fn Pattern::rotate90(Self) -> Self
 
 pub(all) struct Pixel {
   r : Int32
@@ -101,6 +122,7 @@ pub(all) struct Rgb {
   b : Int32
 }
 pub fn Rgb::new(Int32, Int32, Int32) -> Self
+pub fn Rgb::to_hex(Self) -> String
 pub fn Rgb::to_lab(Self) -> Lab
 
 // Type aliases

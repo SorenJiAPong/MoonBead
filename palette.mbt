@@ -10,6 +10,8 @@ pub(all) struct BeadColor {
 }
 
 ///|
+/// Construct a chart entry; Lab is precomputed once here so nearest-
+/// color search never reconverts chart colors.
 pub fn BeadColor::new(code : String, name : String, rgb : Rgb) -> BeadColor {
   { code, name, rgb, lab: rgb.to_lab(), }
 }
