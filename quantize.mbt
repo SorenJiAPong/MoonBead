@@ -1,0 +1,210 @@
+///|
+/// One input pixel. The core library takes a pixel matrix, not an image
+/// file: decoding PNG/JPEG is the caller's job, which keeps this library
+/// free of format dependencies and trivially testable.
+pub(all) struct Pixel {
+  r : Int32
+  g : Int32
+  b : Int32
+  a : Int32
+}
+
+///|
+pub fn Pixel::solid(r : Int32, g : Int32, b : Int32) -> Pixel {
+  { r, g, b, a: 255, }
+}
+
+///|
+/// A quantized bead pattern: `cells` is row-major, one entry per grid cell,
+/// holding the palette index or -1 for an empty (transparent) cell.
+pub(all) struct Pattern {
+  width : Int32
+  height : Int32
+  cells : Array[Int32]
+}
+
+///|
+/// Quantize a pixel matrix onto a bead grid.
+///
+/// Each grid cell averages the source pixels it covers (area average);
+/// cells whose average alpha is below 128 become empty (-1). When
+/// `dither` is true, Floyd-Steinberg error diffusion is applied in sRGB
+/// space before nearest-color mapping, which smooths gradients at the
+/// cost of speckle. Dithering is off by default: flat cartoon-style
+/// artwork usually looks cleaner without it.
+pub fn quantize(
+  pixels : Array[Pixel],
+  src_width : Int32,
+  src_height : Int32,
+  grid_width : Int32,
+  grid_height : Int32,
+  palette : Array[BeadColor],
+  dither~ : Bool = false,
+) -> Pattern {
+  let cells : Array[Int32] = []
+  if src_width <= 0 || src_height <= 0 || grid_width <= 0 || grid_height <= 0 {
+    return { width: 0, height: 0, cells, }
+  }
+  // Area-average each cell into floating point RGB + alpha.
+  let work_r : Array[Double] = []
+  let work_g : Array[Double] = []
+  let work_b : Array[Double] = []
+  let work_a : Array[Double] = []
+  for gy in 0..<grid_height {
+    let y0 = gy * src_height / grid_height
+    let y1 = max_int(y0 + 1, (gy + 1) * src_height / grid_height)
+    for gx in 0..<grid_width {
+      let x0 = gx * src_width / grid_width
+      let x1 = max_int(x0 + 1, (gx + 1) * src_width / grid_width)
+      let mut sr = 0.0
+      let mut sg = 0.0
+      let mut sb = 0.0
+      let mut sa = 0.0
+      let mut n = 0.0
+      for y in y0..<min_int(y1, src_height) {
+        for x in x0..<min_int(x1, src_width) {
+          let p = pixels[y * src_width + x]
+          sr += p.r.to_double()
+          sg += p.g.to_double()
+          sb += p.b.to_double()
+          sa += p.a.to_double()
+          n += 1.0
+        }
+      }
+      if n == 0.0 {
+        n = 1.0
+      }
+      work_r.push(sr / n)
+      work_g.push(sg / n)
+      work_b.push(sb / n)
+      work_a.push(sa / n)
+    }
+  }
+  for gy in 0..<grid_height {
+    for gx in 0..<grid_width {
+      let i = gy * grid_width + gx
+      if work_a[i] < 128.0 {
+        cells.push(-1)
+        continue
+      }
+      let rgb = Rgb::new(
+        round_clamp(work_r[i]),
+        round_clamp(work_g[i]),
+        round_clamp(work_b[i]),
+      )
+      let idx = nearest_index(palette, rgb.to_lab())
+      cells.push(idx)
+      if dither && idx >= 0 {
+        let chosen = palette[idx].rgb
+        let er = work_r[i] - chosen.r.to_double()
+        let eg = work_g[i] - chosen.g.to_double()
+        let eb = work_b[i] - chosen.b.to_double()
+        diffuse(
+          work_r,
+          work_g,
+          work_b,
+          grid_width,
+          grid_height,
+          gx + 1,
+          gy,
+          er,
+          eg,
+          eb,
+          7.0 / 16.0,
+        )
+        diffuse(
+          work_r,
+          work_g,
+          work_b,
+          grid_width,
+          grid_height,
+          gx - 1,
+          gy + 1,
+          er,
+          eg,
+          eb,
+          3.0 / 16.0,
+        )
+        diffuse(
+          work_r,
+          work_g,
+          work_b,
+          grid_width,
+          grid_height,
+          gx,
+          gy + 1,
+          er,
+          eg,
+          eb,
+          5.0 / 16.0,
+        )
+        diffuse(
+          work_r,
+          work_g,
+          work_b,
+          grid_width,
+          grid_height,
+          gx + 1,
+          gy + 1,
+          er,
+          eg,
+          eb,
+          1.0 / 16.0,
+        )
+      }
+    }
+  }
+  { width: grid_width, height: grid_height, cells, }
+}
+
+///|
+fn diffuse(
+  work_r : Array[Double],
+  work_g : Array[Double],
+  work_b : Array[Double],
+  width : Int32,
+  height : Int32,
+  x : Int32,
+  y : Int32,
+  er : Double,
+  eg : Double,
+  eb : Double,
+  factor : Double,
+) -> Unit {
+  if x >= 0 && x < width && y >= 0 && y < height {
+    let i = y * width + x
+    work_r[i] = work_r[i] + er * factor
+    work_g[i] = work_g[i] + eg * factor
+    work_b[i] = work_b[i] + eb * factor
+  }
+}
+
+///|
+fn round_clamp(v : Double) -> Int32 {
+  let r = (v + 0.5).floor().to_int()
+  if r < 0 {
+    0
+  } else if r > 255 {
+    255
+  } else {
+    r
+  }
+}
+
+///|
+fn min_int(a : Int32, b : Int32) -> Int32 {
+  if a < b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn max_int(a : Int32, b : Int32) -> Int32 {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
