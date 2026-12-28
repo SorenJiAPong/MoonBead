@@ -1,0 +1,73 @@
+// Generated file, DON'T EDIT IT
+package "SorenJiAPong/moonbead"
+
+// Values
+pub fn bead_counts(Pattern, Array[BeadColor]) -> Array[BeadCount]
+
+pub fn delta_e_2000(Lab, Lab) -> Double
+
+pub fn demo_palette() -> Array[BeadColor]
+
+pub fn export_json(Pattern, Array[BeadColor]) -> String
+
+pub fn export_text(Pattern, Array[BeadColor]) -> String
+
+pub fn finished_size_cm(Pattern, Double) -> (Double, Double)
+
+pub fn nearest_code(Array[BeadColor], Rgb) -> String
+
+pub fn nearest_index(Array[BeadColor], Lab) -> Int32
+
+pub fn palette_subset(Array[BeadColor], Array[String]) -> Array[BeadColor]
+
+pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
+
+pub fn total_beads(Pattern) -> Int32
+
+// Errors
+
+// Types and methods
+pub(all) struct BeadColor {
+  code : String
+  name : String
+  rgb : Rgb
+  lab : Lab
+}
+pub fn BeadColor::new(String, String, Rgb) -> Self
+
+pub(all) struct BeadCount {
+  code : String
+  count : Int32
+}
+
+pub(all) struct Lab {
+  l : Double
+  a : Double
+  b : Double
+}
+
+pub(all) struct Pattern {
+  width : Int32
+  height : Int32
+  cells : Array[Int32]
+}
+
+pub(all) struct Pixel {
+  r : Int32
+  g : Int32
+  b : Int32
+  a : Int32
+}
+pub fn Pixel::solid(Int32, Int32, Int32) -> Self
+
+pub(all) struct Rgb {
+  r : Int32
+  g : Int32
+  b : Int32
+}
+pub fn Rgb::new(Int32, Int32, Int32) -> Self
+pub fn Rgb::to_lab(Self) -> Lab
+
+// Type aliases
+
+// Traits
