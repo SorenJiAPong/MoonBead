@@ -10,9 +10,11 @@ pub(all) struct Pixel {
 }
 
 ///|
-/// An opaque pixel (alpha 255).
+/// An opaque pixel (alpha 255). Channels are clamped into 0-255,
+/// matching `Rgb::new`, so out-of-range input cannot skew the
+/// area average in `quantize`.
 pub fn Pixel::solid(r : Int32, g : Int32, b : Int32) -> Pixel {
-  { r, g, b, a: 255, }
+  { r: clamp255(r), g: clamp255(g), b: clamp255(b), a: 255, }
 }
 
 ///|
@@ -34,6 +36,11 @@ pub(all) struct Pattern {
 /// cost of speckle. Dithering is off by default: flat cartoon-style
 /// artwork usually looks cleaner without it.
 ///
+/// `pixels` must hold at least `src_width * src_height` entries
+/// (row-major); a short buffer or non-positive dimension yields an
+/// empty 0x0 pattern instead of an out-of-bounds crash, matching how
+/// `mean_delta_e` reports size mismatches rather than guessing.
+///
 /// Example:
 ///   let pattern = @moonbead.quantize(pixels, 1200, 1000, 100, 83, palette)
 ///   // pattern.width == 100, cells hold palette indices or -1
@@ -48,6 +55,11 @@ pub fn quantize(
 ) -> Pattern {
   let cells : Array[Int32] = []
   if src_width <= 0 || src_height <= 0 || grid_width <= 0 || grid_height <= 0 {
+    return { width: 0, height: 0, cells, }
+  }
+  // Reject a buffer too short for the declared source size. Written
+  // as a division so huge dimensions cannot overflow the product.
+  if src_height > pixels.length() / src_width {
     return { width: 0, height: 0, cells, }
   }
   // Area-average each cell into floating point RGB + alpha.

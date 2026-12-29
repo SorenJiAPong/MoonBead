@@ -18,6 +18,13 @@ Format follows Keep a Changelog; versions follow SemVer.
   orders codes most-used first.
 - Tests: 20 -> 23 (progress round-trip, guides, similar colors).
 
+### Fixed
+- `quantize` now rejects a pixel buffer shorter than the declared
+  `src_width * src_height` (empty 0x0 pattern) instead of crashing
+  out of bounds; the check is overflow-safe for huge dimensions.
+  `Pixel::solid` clamps channels into 0-255 like `Rgb::new`.
+  Boundary cases added to the quantize edge-case test.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

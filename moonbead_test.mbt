@@ -359,6 +359,24 @@ test "quantize edge cases" {
   // Empty palette: cells become -1 via nearest_index, no crash.
   let nopal = @moonbead.quantize(one, 1, 1, 1, 1, [])
   inspect(nopal.cells[0], content="-1")
+  // Buffer shorter than the declared source size: empty pattern,
+  // not an out-of-bounds crash (3 pixels claimed as 2x2, and as a
+  // huge source whose width*height would overflow Int32).
+  let short = @moonbead.quantize([one[0], one[0], one[0]], 2, 2, 2, 2, palette)
+  inspect(short.width, content="0")
+  inspect(short.cells.length(), content="0")
+  let huge = @moonbead.quantize(one, 100000, 100000, 4, 4, palette)
+  inspect(huge.width, content="0")
+  inspect(huge.cells.length(), content="0")
+  // Extra pixels beyond src_width*src_height are ignored.
+  let extra = @moonbead.quantize([one[0], one[0]], 1, 1, 1, 1, palette)
+  inspect(extra.cells[0], content="4") // A1 red
+  // Pixel::solid clamps channels like Rgb::new.
+  let clamped = @moonbead.Pixel::solid(300, -5, 128)
+  inspect(clamped.r, content="255")
+  inspect(clamped.g, content="0")
+  inspect(clamped.b, content="128")
+  inspect(clamped.a, content="255")
 }
 
 ///|
