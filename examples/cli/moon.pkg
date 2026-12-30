@@ -5,3 +5,8 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+// The fs import is only used by the native main; on other targets
+// it is intentionally unused (stub main explains how to run it).
+
+warnings = "-unused_package"
