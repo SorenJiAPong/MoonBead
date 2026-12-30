@@ -6,6 +6,9 @@ Format follows Keep a Changelog; versions follow SemVer.
 ## [0.3.0] - 2026-12-30
 
 ### Added
+- GitHub Actions CI (`.github/workflows/ci.yml`): Ubuntu/macOS/
+  Windows matrix running `moon check --deny-warn`, `moon build`,
+  `moon test --target all` and `--release`.
 - Minimal runnable example (`examples/minimal`, `moon run
   examples/minimal`) and README project-structure / verification
   sections.
