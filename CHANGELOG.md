@@ -3,9 +3,16 @@
 All notable changes to MoonBead are recorded here.
 Format follows Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-30
 
 ### Added
+- Minimal runnable example (`examples/minimal`, `moon run
+  examples/minimal`) and README project-structure / verification
+  sections.
+- Tests: 23 -> 28 (achromatic CIEDE2000, large-chart export
+  separators and empty cells, CSV malformed-row rejection,
+  malformed progress saves, empty-pattern edges, warning sort
+  order, limiting to one color).
 - Crafting-session support (`session.mbt`): progress save/restore
   (`mark_rows_done`, `mark_code_done`, `export_progress` /
   `import_progress`, `remaining_counts`, `export_remaining_text`,

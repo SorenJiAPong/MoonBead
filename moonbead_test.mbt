@@ -735,3 +735,131 @@ test "similar color warnings flag tray confusion" {
   // Usage order: R1 first.
   inspect(@moonbead.codes_by_usage(p, palette)[0], content="R1")
 }
+
+///|
+test "achromatic delta e is lightness only" {
+  // Grays have zero chroma: the hue terms must not blow up, and the
+  // difference reduces to delta L scaled by the lightness weight.
+  let d = @moonbead.delta_e_2000({ l: 50.0, a: 0.0, b: 0.0, }, {
+    l: 60.0,
+    a: 0.0,
+    b: 0.0,
+  })
+  inspect(approx(d, 9.47, 0.01), content="true")
+  // Gray against a chromatic color stays finite and positive.
+  let mixed = @moonbead.delta_e_2000({ l: 50.0, a: 0.0, b: 0.0, }, {
+    l: 50.0,
+    a: 40.0,
+    b: 0.0,
+  })
+  inspect(mixed > 0.0 && mixed < 100.0, content="true")
+  // Hex formatting covers every digit, including 0/3/5/9/E.
+  inspect(@moonbead.Rgb::new(3, 94, 144).to_hex(), content="#035E90")
+}
+
+///|
+test "large chart export separators and empty cells" {
+  let palette = @moonbead.demo_palette()
+  // 12x12 chart crosses the every-10 separator in both directions;
+  // two transparent cells must render as empty, not as a color.
+  let cells : Array[Int32] = []
+  for i in 0..<144 {
+    cells.push(if i == 0 || i == 143 { -1 } else { 4 })
+  }
+  let p : @moonbead.Pattern = { width: 12, height: 12, cells, }
+  let text = @moonbead.export_text(p, palette)
+  inspect(text.contains("|"), content="true")
+  inspect(text.contains(".."), content="true")
+  inspect(text.contains("12"), content="true")
+  let json = @moonbead.export_json(p, palette)
+  inspect(json.contains("\"width\": 12"), content="true")
+  inspect(json.contains("\"code\": \"\""), content="true")
+  let guided = @moonbead.export_text_guided(p, palette, highlight_row=11)
+  inspect(guided.contains("|"), content="true")
+  inspect(guided.contains(">>"), content="true")
+  inspect(@moonbead.total_beads(p), content="142")
+}
+
+///|
+test "csv parser trims spaces and rejects malformed rows" {
+  let parsed = @moonbead.parse_palette_csv(
+    "code,name,hex\n" +
+    " A1 , red , #DC2828 \n" +
+    "B2,#00FF00\n" +
+    "# a comment line\n" +
+    "onlyonefield\n" +
+    ",noname,#123456\n" +
+    "C3,blue,#0000FF,extra\n" +
+    "A1,duplicate,#111111\n",
+  )
+  // A1 (trimmed) and B2 (two-field form) survive; the other four
+  // data rows are counted as rejected, never silently dropped.
+  inspect(parsed.colors.length(), content="2")
+  inspect(parsed.colors[0].code, content="A1")
+  inspect(parsed.colors[1].code, content="B2")
+  inspect(parsed.rejected, content="4")
+}
+
+///|
+test "malformed progress save and empty pattern edges" {
+  // A hand-edited or truncated save file must not lose the valid
+  // lines around the garbage.
+  let progress = @moonbead.import_progress(
+    "moonbead-progress v1\nrows abc\nrows 3\ncode H1\ngarbage line here\n",
+  )
+  let save = @moonbead.export_progress(progress)
+  inspect(save.contains("rows 3"), content="true")
+  inspect(save.contains("code H1"), content="true")
+  // Empty pattern: nothing to bead is fully done, fits no board,
+  // and background removal is a no-op rather than a crash.
+  let palette = @moonbead.demo_palette()
+  let empty : @moonbead.Pattern = { width: 0, height: 0, cells: [], }
+  inspect(
+    approx(
+      @moonbead.progress_ratio(empty, palette, @moonbead.new_progress()),
+      1.0,
+      0.000001,
+    ),
+    content="true",
+  )
+  inspect(
+    match @moonbead.board_fit(empty) {
+      NeedsSplit => true
+      _ => false
+    },
+    content="true",
+  )
+  let cleaned = @moonbead.apply_background(empty, palette, RemoveBorder)
+  inspect(cleaned.width, content="0")
+  inspect(@moonbead.row_guide(empty, palette, 1), content="")
+}
+
+///|
+test "similar warnings sorted and limiting to one color" {
+  // Two close pairs: near-identical reds (smallest delta E, first)
+  // and moderately close blues.
+  let palette = [
+    @moonbead.BeadColor::new("R1", "red a", @moonbead.Rgb::new(220, 40, 40)),
+    @moonbead.BeadColor::new("R2", "red b", @moonbead.Rgb::new(221, 41, 40)),
+    @moonbead.BeadColor::new("B1", "blue a", @moonbead.Rgb::new(40, 60, 200)),
+    @moonbead.BeadColor::new("B2", "blue b", @moonbead.Rgb::new(52, 72, 208)),
+  ]
+  let p : @moonbead.Pattern = { width: 4, height: 1, cells: [0, 1, 2, 3], }
+  let warnings = @moonbead.similar_color_warnings(p, palette, threshold=10.0)
+  inspect(warnings.length() >= 2, content="true")
+  inspect(warnings[0].code_a, content="R1")
+  inspect(warnings[0].delta_e <= warnings[1].delta_e, content="true")
+  // Limiting to a single color folds everything into one code and
+  // keeps every bead; a cap above the used count changes nothing.
+  let one = @moonbead.limit_colors(p, palette, 1)
+  inspect(@moonbead.total_beads(one), content="4")
+  inspect(one.cells[0] == one.cells[3], content="true")
+  let unchanged = @moonbead.limit_colors(p, palette, 24)
+  inspect(
+    unchanged.cells[0] == 0 &&
+    unchanged.cells[1] == 1 &&
+    unchanged.cells[2] == 2 &&
+    unchanged.cells[3] == 3,
+    content="true",
+  )
+}

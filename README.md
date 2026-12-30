@@ -82,14 +82,21 @@ git clone https://github.com/SorenJiAPong/MoonBead.git
 cd MoonBead
 ```
 
-作为依赖使用时，在你的 `moon.mod` 中加入本仓库后
-`import { "SorenJiAPong/moonbead" }` 即可（包名见 `moon.mod`）。
+作为依赖使用时（发布到 mooncakes.io 后）：
+
+```bash
+moon add SorenJiAPong/moonbead
+```
+
+然后在你的 `moon.pkg` 中 `import { "SorenJiAPong/moonbead" }`，
+代码里以 `@moonbead.xxx` 调用（见下方 API 速览）。
 
 ## 快速开始
 
 ```bash
-moon test          # 运行全部测试（23 个）
-moon run cmd/main  # 运行示例：12x10 爱心图纸 + 用豆清单 + 新功能演示
+moon test               # 运行全部测试（28 个）
+moon run cmd/main       # 完整演示：12x10 爱心图纸 + 用豆清单 + 全部功能
+moon run examples/minimal  # 最小示例：像素进，图纸 + 用豆清单出
 ```
 
 示例输出（节选）：
@@ -111,6 +118,24 @@ Beads with border background removed: 66
 Colors used: 4 -> 3 after limiting to 3
 MARD H7 in COCO codes (demo table): C02
 Pegboard pages at 6x5: 4
+```
+
+最小示例（`moon run examples/minimal`）完整输出——4×2 像素进，
+带坐标图纸与用豆清单出，透明像素是空格 `..`：
+
+```text
+     1  2  3  4
+   1 A1 H1 H7 ..
+   2 D1 C1 B2 A1
+
+Bead shopping list:
+  A1: 2
+  H1: 1
+  H7: 1
+  B2: 1
+  C1: 1
+  D1: 1
+Total beads: 7
 ```
 
 ## API 速览
@@ -203,6 +228,37 @@ let warnings = @moonbead.similar_color_warnings(capped, owned)
 5. **第二天恢复**：`import_progress` 读回存档，剩余清单只剩没拼的，
    接着拼下半部分；拼完店员帮忙烫。起码一天的活，看岔一格返工
    成本高，所以坐标、分隔、游程、逐色点亮层层防错。
+
+## 项目结构
+
+| 文件 | 职责 |
+| :--- | :--- |
+| `color.mbt` / `delta_e.mbt` | sRGB→CIELAB 转换、CIEDE2000 色差 |
+| `palette.mbt` / `palette_io.mbt` | 色卡与子集约束、CSV 导入导出、hex 互转 |
+| `quantize.mbt` | 网格量化、区域平均、Floyd–Steinberg 抖动、输入校验 |
+| `background.mbt` / `limit.mbt` | 背景模式（泛洪去边等）、限色合并 |
+| `export.mbt` / `stats.mbt` | JSON/文本图纸、分页导出、用豆统计与尺寸 |
+| `brand.mbt` | 跨品牌色号对照与覆盖率 |
+| `quality.mbt` | 保真度量（mean/max delta E） |
+| `smartboard.mbt` | 智能板逐色坐标、52/104 规格校验 |
+| `session.mbt` | 拼豆进度存档、防看岔引导、相近色警告 |
+| `cmd/main/` | 完整功能演示（`moon run cmd/main`） |
+| `examples/minimal/` | 最小使用样例（`moon run examples/minimal`） |
+| `moonbead_test.mbt` | 28 个测试：核心路径、边界与异常输入、伪随机不变量 |
+
+## 开发与验证
+
+```bash
+moon check --deny-warn   # 类型检查（警告视为错误）
+moon build               # 构建
+moon test                # 全部测试
+moon test --target all   # wasm / wasm-gc / js / native 四目标
+moon fmt --check         # 格式检查
+moon run cmd/main        # 完整演示
+```
+
+CI（`.github/workflows/ci.yml`）在 Ubuntu/macOS/Windows 三系统上
+跑同样的检查、构建与测试（含 `--release`）。
 
 ## 设计选择
 
