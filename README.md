@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/SorenJiAPong/MoonBead/actions/workflows/ci.yml/badge.svg)](https://github.com/SorenJiAPong/MoonBead/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![mooncakes](https://img.shields.io/badge/mooncakes-SorenJiAPong%2Fmoonbead-blue)](https://mooncakes.io/docs/SorenJiAPong/moonbead)
 
 MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核心库：
 把图片像素映射到固定拼豆色卡的色号，输出带坐标的图纸数据和用豆清单。
