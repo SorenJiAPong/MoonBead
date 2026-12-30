@@ -24,6 +24,12 @@ Format follows Keep a Changelog; versions follow SemVer.
   out of bounds; the check is overflow-safe for huge dimensions.
   `Pixel::solid` clamps channels into 0-255 like `Rgb::new`.
   Boundary cases added to the quantize edge-case test.
+- `mean_delta_e` / `max_delta_e` now also reject a hand-built
+  `Pattern` whose `cells` do not cover the declared grid (truncated
+  cells scored only part of the grid; overlong cells read `source`
+  out of bounds), returning -1.0 like other size mismatches. The
+  shape check is overflow-safe; no-bead patterns are documented as
+  0.0 for both metrics. Boundary cases added to the fidelity test.
 
 ## [0.2.0] - 2026-12-28
 

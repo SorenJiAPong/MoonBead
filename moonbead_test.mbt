@@ -463,6 +463,49 @@ test "fidelity metrics" {
   ]
   inspect(@moonbead.max_delta_e(p, palette, off) > 10.0, content="true")
   inspect(@moonbead.mean_delta_e(p, palette, []) < 0.0, content="true")
+  // Hand-built patterns whose cells do not cover the declared grid
+  // are rejected (-1.0), never scored partially or read out of bounds.
+  let truncated : @moonbead.Pattern = { width: 2, height: 2, cells: [4], }
+  let four = [
+    @moonbead.Pixel::solid(220, 40, 40),
+    @moonbead.Pixel::solid(220, 40, 40),
+    @moonbead.Pixel::solid(220, 40, 40),
+    @moonbead.Pixel::solid(220, 40, 40),
+  ]
+  inspect(
+    @moonbead.mean_delta_e(truncated, palette, four) < 0.0,
+    content="true",
+  )
+  inspect(@moonbead.max_delta_e(truncated, palette, four) < 0.0, content="true")
+  let overlong : @moonbead.Pattern = { width: 1, height: 1, cells: [4, 3], }
+  inspect(
+    @moonbead.mean_delta_e(overlong, palette, [exact[0]]) < 0.0,
+    content="true",
+  )
+  inspect(
+    @moonbead.max_delta_e(overlong, palette, [exact[0]]) < 0.0,
+    content="true",
+  )
+  let negative : @moonbead.Pattern = { width: -2, height: 1, cells: [], }
+  inspect(@moonbead.mean_delta_e(negative, palette, []) < 0.0, content="true")
+  // Half-zero declarations are inconsistent; only 0x0 is empty-valid.
+  let half_zero : @moonbead.Pattern = { width: 0, height: 5, cells: [], }
+  inspect(@moonbead.mean_delta_e(half_zero, palette, []) < 0.0, content="true")
+  let zero : @moonbead.Pattern = { width: 0, height: 0, cells: [], }
+  inspect(
+    approx(@moonbead.max_delta_e(zero, palette, []), 0.0, 0.0001),
+    content="true",
+  )
+  // No beads is a defined 0.0 for both metrics, not an error.
+  let empty : @moonbead.Pattern = { width: 2, height: 1, cells: [-1, -1], }
+  inspect(
+    approx(@moonbead.mean_delta_e(empty, palette, exact), 0.0, 0.0001),
+    content="true",
+  )
+  inspect(
+    approx(@moonbead.max_delta_e(empty, palette, exact), 0.0, 0.0001),
+    content="true",
+  )
 }
 
 ///|

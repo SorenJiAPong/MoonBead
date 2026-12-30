@@ -45,7 +45,9 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
 - **图纸变换**（`transform.mbt`）：左右/上下镜像（烫画转印）、
   90° 旋转、裁空边；`cell_at`/`code_at` 安全取格。
 - **保真度量**（`quality.mbt`）：`mean_delta_e`/`max_delta_e`
-  量化成品与原图的感知色差，买豆前先知道图纸偏多少。
+  量化成品与原图的感知色差，买豆前先知道图纸偏多少；尺寸对不上
+  （含手搭 Pattern 的 cells 与声明网格不一致）返回 -1，不给假分；
+  全空图纸返回 0。
 - **智能拼豆板**（`smartboard.mbt`）：智能板是 104×104 LED 板，蓝牙连
   App，选一个颜色板子只点亮该颜色的位置，跟着灯拼不用数格子。
   `positions_by_color` 按颜色分组导出每色全部坐标（阅读顺序、1 起编号，
