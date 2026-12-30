@@ -6,8 +6,11 @@ pub(all) struct BeadCount {
 }
 
 ///|
-/// Count beads per color code, most-used first. Empty cells (-1) are
-/// skipped. Invariant: the counts sum to the number of non-empty cells.
+/// Count beads per color code, most-used first (ties keep palette
+/// order, so output is deterministic). Empty cells (-1) and
+/// out-of-palette indices are skipped. Invariant: for a pattern
+/// whose cells are all valid palette indices or -1, the counts sum
+/// to the number of non-empty cells.
 ///
 /// Example:
 ///   for c in @moonbead.bead_counts(pattern, palette) {
@@ -26,13 +29,24 @@ pub fn bead_counts(
       counts[cell] = counts[cell] + 1
     }
   }
-  let out : Array[BeadCount] = []
+  let indexed : Array[(Int32, BeadCount)] = []
   for i, entry in palette {
     if counts[i] > 0 {
-      out.push({ code: entry.code, count: counts[i], })
+      indexed.push((i, { code: entry.code, count: counts[i], }))
     }
   }
-  out.sort_by(fn(a, b) { b.count.compare(a.count) })
+  indexed.sort_by(fn(a, b) {
+    let by_count = b.1.count.compare(a.1.count)
+    if by_count != 0 {
+      by_count
+    } else {
+      a.0.compare(b.0)
+    }
+  })
+  let out : Array[BeadCount] = []
+  for entry in indexed {
+    out.push(entry.1)
+  }
   out
 }
 

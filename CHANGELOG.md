@@ -3,6 +3,31 @@
 All notable changes to MoonBead are recorded here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## [0.3.1] - 2026-12-30
+
+### Fixed
+- Hand-built `Pattern` values whose `cells` do not cover the
+  declared grid no longer crash readers (`cell_at`, text/JSON/page
+  export, background removal, smart-board positions, session
+  guides): uncovered cells read as empty, matching the fidelity
+  metrics' defensive stance.
+- JSON export escapes color codes (quotes, backslashes, control
+  characters) and its `total_beads` now always equals the palette
+  count sum, even with out-of-palette cell indices.
+- Palette CSV supports RFC-4180-style quoted fields, so names with
+  commas or quotes round-trip through `palette_to_csv` /
+  `parse_palette_csv`; `parse_hex` rejects a double leading `#`.
+- `positions_by_color` and `similar_color_warnings` group by
+  palette index instead of code string, so duplicate codes in a
+  hand-built palette cannot double-count cells or invent pairs.
+- `quantize` clamps literal pixel channels/alpha like
+  `Pixel::solid`; `Rgb::to_lab` clamps literal channels;
+  progress-save row counts reject overflow instead of wrapping.
+- Deterministic tie-breaking (palette order) in `bead_counts`,
+  `remaining_counts` and `similar_color_warnings`.
+- Tests: 28 -> 29 (inconsistent-pattern robustness, JSON escaping,
+  CSV quoting, duplicate codes).
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
@@ -51,8 +76,6 @@ Format follows Keep a Changelog; versions follow SemVer.
   `rotate90`, `crop_empty`, plus `cell_at` / `code_at` accessors.
 - Fidelity metrics: `mean_delta_e` / `max_delta_e` against source
   pixels, so chart quality is measurable before buying beads.
-- GitHub Actions CI: `moon check --deny-warn`, `moon test`,
-  example run on every push and pull request.
 - Tests: 13 -> 18, including pseudo-random invariant checks
   (counts conservation, color-limit cap, transform preservation).
 

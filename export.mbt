@@ -3,21 +3,28 @@
 /// its coordinates and color code, and per-code bead counts.
 /// Empty cells are exported with code "" so coordinates stay complete.
 pub fn export_json(pattern : Pattern, palette : Array[BeadColor]) -> String {
+  let counts = bead_counts(pattern, palette)
+  // Total from the counts themselves, so it always equals the palette
+  // sum even if a hand-built pattern holds out-of-palette indices
+  // (those export as empty cells below).
+  let mut total = 0
+  for c in counts {
+    total += c.count
+  }
   let mut s = "{\n"
   s += "  \"width\": " +
     pattern.width.to_string() +
     ", \"height\": " +
     pattern.height.to_string() +
     ",\n"
-  s += "  \"total_beads\": " + total_beads(pattern).to_string() + ",\n"
+  s += "  \"total_beads\": " + total.to_string() + ",\n"
   s += "  \"palette\": ["
-  let counts = bead_counts(pattern, palette)
   for i, c in counts {
     if i > 0 {
       s += ", "
     }
     s += "{\"code\": \"" +
-      c.code +
+      json_escape(c.code) +
       "\", \"count\": " +
       c.count.to_string() +
       "}"
@@ -26,7 +33,7 @@ pub fn export_json(pattern : Pattern, palette : Array[BeadColor]) -> String {
   let mut first = true
   for gy in 0..<pattern.height {
     for gx in 0..<pattern.width {
-      let cell = pattern.cells[gy * pattern.width + gx]
+      let cell = pattern.cell_at(gx, gy)
       let code = if cell >= 0 && cell < palette.length() {
         palette[cell].code
       } else {
@@ -41,7 +48,7 @@ pub fn export_json(pattern : Pattern, palette : Array[BeadColor]) -> String {
         ", \"y\": " +
         (gy + 1).to_string() +
         ", \"code\": \"" +
-        code +
+        json_escape(code) +
         "\"}"
     }
   }
@@ -86,7 +93,7 @@ pub fn export_text(pattern : Pattern, palette : Array[BeadColor]) -> String {
       if gx > 0 && gx % 10 == 0 {
         s += "| "
       }
-      let cell = pattern.cells[gy * pattern.width + gx]
+      let cell = pattern.cell_at(gx, gy)
       let code = if cell >= 0 && cell < palette.length() {
         palette[cell].code
       } else {
@@ -209,7 +216,7 @@ fn export_text_range(
       if gx > x0 && gx % 10 == 0 {
         s += "| "
       }
-      let cell = pattern.cells[gy * pattern.width + gx]
+      let cell = pattern.cell_at(gx, gy)
       let code = if cell >= 0 && cell < palette.length() {
         palette[cell].code
       } else {
@@ -220,4 +227,30 @@ fn export_text_range(
     s += "\n"
   }
   s
+}
+
+///|
+/// Escape a string for inclusion in JSON output. Color codes are
+/// caller data; a code containing a quote, backslash or control
+/// character must not produce malformed JSON.
+fn json_escape(text : String) -> String {
+  let mut out = ""
+  for ch in text {
+    if ch == '"' {
+      out += "\\\""
+    } else if ch == '\\' {
+      out += "\\\\"
+    } else if ch == '\n' {
+      out += "\\n"
+    } else if ch == '\r' {
+      out += "\\r"
+    } else if ch == '\t' {
+      out += "\\t"
+    } else if ch.to_int() < 0x20 {
+      out += "\\u00" + hex_pair(ch.to_int())
+    } else {
+      out += ch.to_string()
+    }
+  }
+  out
 }

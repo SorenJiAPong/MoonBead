@@ -21,10 +21,13 @@ pub(all) struct PaletteParse {
 /// malformed input instead of guessing a color.
 pub fn parse_hex(text : String) -> Rgb? {
   let digits : Array[Int32] = []
+  let mut first = true
   for ch in text {
-    if ch == '#' && digits.length() == 0 {
+    if ch == '#' && first {
+      first = false
       continue
     }
+    first = false
     let v = hex_digit(ch)
     if v < 0 {
       return None
@@ -91,18 +94,69 @@ fn hex_char(v : Int32) -> String {
 
 ///|
 fn split_fields(line : String) -> Array[String] {
+  // RFC-4180-style quoting: a field wrapped in double quotes may
+  // contain commas, and "" inside it is a literal quote. Spreadsheet
+  // exports quote names like "light gray, cool tone" this way.
+  let chars : Array[Char] = []
+  for ch in line {
+    chars.push(ch)
+  }
   let fields : Array[String] = []
   let mut cur = ""
-  for ch in line {
-    if ch == ',' {
+  let mut quoted = false
+  let mut i = 0
+  while i < chars.length() {
+    let ch = chars[i]
+    if quoted {
+      if ch == '"' && i + 1 < chars.length() && chars[i + 1] == '"' {
+        cur = cur + "\""
+        i += 2
+      } else if ch == '"' {
+        quoted = false
+        i += 1
+      } else {
+        cur = cur + "\{ch}"
+        i += 1
+      }
+    } else if ch == '"' && trim(cur) == "" {
+      quoted = true
+      cur = ""
+      i += 1
+    } else if ch == ',' {
       fields.push(trim(cur))
       cur = ""
+      i += 1
     } else {
       cur = cur + "\{ch}"
+      i += 1
     }
   }
   fields.push(trim(cur))
   fields
+}
+
+///|
+/// Quote a CSV field when it contains a comma, quote or newline,
+/// so palette_to_csv output always re-parses to the same palette.
+fn csv_field(text : String) -> String {
+  let mut needs = false
+  for ch in text {
+    if ch == ',' || ch == '"' || ch == '\n' || ch == '\r' {
+      needs = true
+    }
+  }
+  if !needs {
+    return text
+  }
+  let mut out = "\""
+  for ch in text {
+    if ch == '"' {
+      out += "\"\""
+    } else {
+      out += ch.to_string()
+    }
+  }
+  out + "\""
 }
 
 ///|
@@ -211,12 +265,19 @@ pub fn parse_palette_csv(text : String) -> PaletteParse {
 
 ///|
 /// Serialize a palette back to the CSV interchange format
-/// (`code,name,#RRGGBB` with header). Round-trips through
-/// parse_palette_csv unchanged for names without commas.
+/// (`code,name,#RRGGBB` with header). Fields containing commas or
+/// quotes are quoted, so it round-trips through parse_palette_csv
+/// unchanged (names with embedded newlines are the one exception:
+/// parsing is line-based).
 pub fn palette_to_csv(palette : Array[BeadColor]) -> String {
   let mut s = "code,name,hex\n"
   for c in palette {
-    s += c.code + "," + c.name + "," + c.rgb.to_hex() + "\n"
+    s += csv_field(c.code) +
+      "," +
+      csv_field(c.name) +
+      "," +
+      c.rgb.to_hex() +
+      "\n"
   }
   s
 }

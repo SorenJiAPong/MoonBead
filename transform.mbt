@@ -13,7 +13,14 @@ pub fn Pattern::cell_at(self : Pattern, x : Int32, y : Int32) -> Int32 {
   if x < 0 || y < 0 || x >= self.width || y >= self.height {
     -1
   } else {
-    self.cells[y * self.width + x]
+    // A hand-built Pattern may declare a grid its cells do not cover;
+    // uncovered positions read as empty instead of crashing.
+    let i = y * self.width + x
+    if i < self.cells.length() {
+      self.cells[i]
+    } else {
+      -1
+    }
   }
 }
 

@@ -83,7 +83,7 @@ git clone https://github.com/SorenJiAPong/MoonBead.git
 cd MoonBead
 ```
 
-作为依赖使用时（发布到 mooncakes.io 后）：
+作为依赖使用时（已发布到 mooncakes.io）：
 
 ```bash
 moon add SorenJiAPong/moonbead
@@ -95,7 +95,7 @@ moon add SorenJiAPong/moonbead
 ## 快速开始
 
 ```bash
-moon test               # 运行全部测试（28 个）
+moon test               # 运行全部测试（29 个）
 moon run cmd/main       # 完整演示：12x10 爱心图纸 + 用豆清单 + 全部功能
 moon run examples/minimal  # 最小示例：像素进，图纸 + 用豆清单出
 ```
@@ -245,7 +245,7 @@ let warnings = @moonbead.similar_color_warnings(capped, owned)
 | `session.mbt` | 拼豆进度存档、防看岔引导、相近色警告 |
 | `cmd/main/` | 完整功能演示（`moon run cmd/main`） |
 | `examples/minimal/` | 最小使用样例（`moon run examples/minimal`） |
-| `moonbead_test.mbt` | 28 个测试：核心路径、边界与异常输入、伪随机不变量 |
+| `moonbead_test.mbt` | 29 个测试：核心路径、边界与异常输入、伪随机不变量 |
 
 ## 开发与验证
 

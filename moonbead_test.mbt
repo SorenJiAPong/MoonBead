@@ -863,3 +863,85 @@ test "similar warnings sorted and limiting to one color" {
     content="true",
   )
 }
+
+///|
+test "robustness: inconsistent pattern, json escaping, csv quoting" {
+  let palette = @moonbead.demo_palette()
+  // Hand-built pattern whose cells do not cover the declared grid:
+  // every reader must treat uncovered cells as empty, not crash.
+  let short : @moonbead.Pattern = { width: 4, height: 4, cells: [0, 3], }
+  inspect(short.cell_at(3, 3), content="-1")
+  inspect(short.code_at(palette, 3, 3), content="")
+  inspect(@moonbead.export_text(short, palette).contains(".."), content="true")
+  inspect(
+    @moonbead.export_json(short, palette).contains("\"total_beads\": 2"),
+    content="true",
+  )
+  inspect(@moonbead.export_pages(short, palette, 2, 2).length(), content="4")
+  inspect(
+    @moonbead.apply_background(short, palette, RemoveBorder).cells.length(),
+    content="2",
+  )
+  inspect(@moonbead.positions_by_color(short, palette).length(), content="2")
+  inspect(@moonbead.row_guide(short, palette, 4).contains(".."), content="true")
+  inspect(
+    @moonbead.remaining_total(short, palette, @moonbead.new_progress()),
+    content="2",
+  )
+  // Out-of-palette indices export as empty and do not inflate totals.
+  let invalid : @moonbead.Pattern = { width: 2, height: 1, cells: [0, 999], }
+  inspect(
+    @moonbead.export_json(invalid, palette).contains("\"total_beads\": 1"),
+    content="true",
+  )
+  // Codes with quotes/backslashes must not break JSON output.
+  let tricky = [
+    @moonbead.BeadColor::new(
+      "H\"1\\",
+      "white",
+      @moonbead.Rgb::new(255, 255, 255),
+    ),
+  ]
+  let one : @moonbead.Pattern = { width: 1, height: 1, cells: [0], }
+  inspect(
+    @moonbead.export_json(one, tricky).contains("H\\\"1\\\\"),
+    content="true",
+  )
+  inspect(
+    @moonbead.export_positions_json(one, tricky).contains("H\\\"1\\\\"),
+    content="true",
+  )
+  // CSV names with commas/quotes round-trip through quoting.
+  let named = [
+    @moonbead.BeadColor::new(
+      "H1",
+      "light gray, \"cool\" tone",
+      @moonbead.Rgb::new(192, 192, 192),
+    ),
+  ]
+  let round = @moonbead.parse_palette_csv(@moonbead.palette_to_csv(named))
+  inspect(round.rejected, content="0")
+  inspect(round.colors[0].name, content="light gray, \"cool\" tone")
+  let quoted = @moonbead.parse_palette_csv("H2,\"gray, warm\",#808080\n")
+  inspect(quoted.colors[0].name, content="gray, warm")
+  // Double-hash hex and absurd progress rows are rejected, not wrapped.
+  inspect(@moonbead.parse_hex("##DC2828") is None, content="true")
+  inspect(
+    @moonbead.import_progress("rows 99999999999\n").done_through_row,
+    content="0",
+  )
+  // Duplicate codes in a hand-built palette: cells counted once.
+  let dup_palette = [
+    @moonbead.BeadColor::new("H1", "white", @moonbead.Rgb::new(255, 255, 255)),
+    @moonbead.BeadColor::new("H1", "white2", @moonbead.Rgb::new(250, 250, 250)),
+  ]
+  let dup_pattern : @moonbead.Pattern = { width: 2, height: 1, cells: [0, 1], }
+  let groups = @moonbead.positions_by_color(dup_pattern, dup_palette)
+  inspect(groups.length(), content="2")
+  inspect(groups[0].positions.length(), content="1")
+  inspect(groups[1].positions.length(), content="1")
+  // Literal pixels with out-of-range channels clamp in quantize.
+  let wild : Array[@moonbead.Pixel] = [{ r: 9999, g: -50, b: 40, a: 9999, }]
+  let wild_pattern = @moonbead.quantize(wild, 1, 1, 1, 1, palette)
+  inspect(wild_pattern.cells[0] >= 0, content="true")
+}

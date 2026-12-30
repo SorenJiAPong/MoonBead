@@ -81,7 +81,7 @@ fn cell_done(
   gx : Int32,
   gy : Int32,
 ) -> Bool {
-  let cell = pattern.cells[gy * pattern.width + gx]
+  let cell = pattern.cell_at(gx, gy)
   if cell < 0 || cell >= palette.length() {
     false
   } else if gy + 1 <= progress.done_through_row {
@@ -112,20 +112,31 @@ pub fn remaining_counts(
   for gy in 0..<pattern.height {
     for gx in 0..<pattern.width {
       if !cell_done(pattern, palette, progress, gx, gy) {
-        let cell = pattern.cells[gy * pattern.width + gx]
+        let cell = pattern.cell_at(gx, gy)
         if cell >= 0 && cell < palette.length() {
           counts[cell] = counts[cell] + 1
         }
       }
     }
   }
-  let out : Array[BeadCount] = []
+  let indexed : Array[(Int32, BeadCount)] = []
   for i, entry in palette {
     if counts[i] > 0 {
-      out.push({ code: entry.code, count: counts[i], })
+      indexed.push((i, { code: entry.code, count: counts[i], }))
     }
   }
-  out.sort_by(fn(a, b) { b.count.compare(a.count) })
+  indexed.sort_by(fn(a, b) {
+    let by_count = b.1.count.compare(a.1.count)
+    if by_count != 0 {
+      by_count
+    } else {
+      a.0.compare(b.0)
+    }
+  })
+  let out : Array[BeadCount] = []
+  for entry in indexed {
+    out.push(entry.1)
+  }
   out
 }
 
@@ -193,7 +204,8 @@ pub fn export_progress(progress : Progress) -> String {
 /// Parse a save produced by `export_progress`. Unknown lines are
 /// ignored rather than failing, so a hand-edited or newer-version
 /// save still restores what it can. Round-trip invariant:
-/// import_progress(export_progress(p)) equals p.
+/// import_progress(export_progress(p)) equals p for codes without
+/// whitespace (the save format is space-separated).
 ///
 /// Example:
 ///   let restored = @moonbead.import_progress(save_text)
@@ -257,6 +269,10 @@ fn parse_int(text : String) -> Int32? {
   let mut any = false
   for ch in text {
     if ch >= '0' && ch <= '9' {
+      // Reject absurd row counts instead of overflowing Int32.
+      if value > 100000000 {
+        return None
+      }
       value = value * 10 + (ch.to_int() - '0'.to_int())
       any = true
     } else {
@@ -350,7 +366,7 @@ fn cell_code(
   gx : Int32,
   gy : Int32,
 ) -> String {
-  let cell = pattern.cells[gy * pattern.width + gx]
+  let cell = pattern.cell_at(gx, gy)
   if cell >= 0 && cell < palette.length() {
     palette[cell].code
   } else {
@@ -467,15 +483,23 @@ pub fn similar_color_warnings(
   palette : Array[BeadColor],
   threshold~ : Double = 5.0,
 ) -> Array[SimilarPair] {
-  let counts = bead_counts(pattern, palette)
+  // Used colors by palette index, not code string, so duplicate
+  // codes in a hand-built palette cannot create phantom pairs.
+  let per_index : Array[Int32] = []
+  for _ in palette {
+    per_index.push(0)
+  }
+  for cell in pattern.cells {
+    if cell >= 0 && cell < palette.length() {
+      per_index[cell] = per_index[cell] + 1
+    }
+  }
   let used : Array[BeadColor] = []
   let used_counts : Array[Int32] = []
-  for c in counts {
-    for entry in palette {
-      if entry.code == c.code {
-        used.push(entry)
-        used_counts.push(c.count)
-      }
+  for i, entry in palette {
+    if per_index[i] > 0 {
+      used.push(entry)
+      used_counts.push(per_index[i])
     }
   }
   let out : Array[SimilarPair] = []
@@ -493,7 +517,19 @@ pub fn similar_color_warnings(
       }
     }
   }
-  out.sort_by(fn(a, b) { a.delta_e.compare(b.delta_e) })
+  out.sort_by(fn(a, b) {
+    let by_delta = a.delta_e.compare(b.delta_e)
+    if by_delta != 0 {
+      by_delta
+    } else {
+      let by_a = a.code_a.compare(b.code_a)
+      if by_a != 0 {
+        by_a
+      } else {
+        a.code_b.compare(b.code_b)
+      }
+    }
+  })
   out
 }
 

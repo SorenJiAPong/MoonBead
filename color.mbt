@@ -34,7 +34,7 @@ pub fn Rgb::new(r : Int32, g : Int32, b : Int32) -> Rgb {
 ///|
 /// sRGB electro-optical transfer function: 8-bit channel to linear light.
 fn srgb_to_linear(channel : Int32) -> Double {
-  let c = channel.to_double() / 255.0
+  let c = clamp255(channel).to_double() / 255.0
   if c <= 0.04045 {
     c / 12.92
   } else {

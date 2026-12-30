@@ -65,7 +65,7 @@ fn dominant_border_color(pattern : Pattern) -> Int32 {
   for gy in 0..<h {
     for gx in 0..<w {
       if gx == 0 || gy == 0 || gx == w - 1 || gy == h - 1 {
-        let cell = pattern.cells[gy * w + gx]
+        let cell = pattern.cell_at(gx, gy)
         if cell >= 0 {
           let mut found = -1
           for i, c in seen {
@@ -105,7 +105,7 @@ fn remove_border_background(pattern : Pattern, cells : Array[Int32]) -> Unit {
     return
   }
   let visited : Array[Bool] = []
-  for _ in cells {
+  for _ in 0..<(w * h) {
     visited.push(false)
   }
   let stack : Array[Int32] = []
@@ -113,7 +113,7 @@ fn remove_border_background(pattern : Pattern, cells : Array[Int32]) -> Unit {
     for gx in 0..<w {
       if gx == 0 || gy == 0 || gx == w - 1 || gy == h - 1 {
         let i = gy * w + gx
-        if pattern.cells[i] == target && !visited[i] {
+        if pattern.cell_at(gx, gy) == target && !visited[i] {
           visited[i] = true
           stack.push(i)
         }
@@ -122,14 +122,16 @@ fn remove_border_background(pattern : Pattern, cells : Array[Int32]) -> Unit {
   }
   while stack.length() > 0 {
     let i = stack.pop().unwrap()
-    cells[i] = -1
+    if i < cells.length() {
+      cells[i] = -1
+    }
     let gx = i % w
     let gy = i / w
     let neighbors = [(gx + 1, gy), (gx - 1, gy), (gx, gy + 1), (gx, gy - 1)]
     for (nx, ny) in neighbors {
       if nx >= 0 && nx < w && ny >= 0 && ny < h {
         let ni = ny * w + nx
-        if !visited[ni] && pattern.cells[ni] == target {
+        if !visited[ni] && pattern.cell_at(nx, ny) == target {
           visited[ni] = true
           stack.push(ni)
         }

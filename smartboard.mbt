@@ -26,8 +26,9 @@ pub(all) struct ColorPositions {
 /// shopping list and the light-up sequence line up). Empty cells
 /// are skipped: unlit positions are simply not beaded, which is how
 /// "don't bead the background" works on a smart board.
-/// Invariant: position counts sum to `total_beads(pattern)`, and
-/// every non-empty cell appears in exactly one group.
+/// Invariant: for valid palette indices, position counts sum to
+/// `total_beads(pattern)` and every non-empty cell appears in
+/// exactly one group.
 ///
 /// Example:
 ///   for g in @moonbead.positions_by_color(pattern, palette) {
@@ -37,20 +38,43 @@ pub fn positions_by_color(
   pattern : Pattern,
   palette : Array[BeadColor],
 ) -> Array[ColorPositions] {
+  // Group by palette index (same most-used-first order as
+  // bead_counts), not by code string: a hand-built palette with
+  // duplicate codes must not put one cell into two groups.
+  let counts : Array[Int32] = []
+  for _ in palette {
+    counts.push(0)
+  }
+  for cell in pattern.cells {
+    if cell >= 0 && cell < palette.length() {
+      counts[cell] = counts[cell] + 1
+    }
+  }
+  let order : Array[Int32] = []
+  for i in 0..<palette.length() {
+    if counts[i] > 0 {
+      order.push(i)
+    }
+  }
+  order.sort_by(fn(a, b) {
+    let by_count = counts[b].compare(counts[a])
+    if by_count != 0 {
+      by_count
+    } else {
+      a.compare(b)
+    }
+  })
   let groups : Array[ColorPositions] = []
-  for entry in bead_counts(pattern, palette) {
+  for idx in order {
     let positions : Array[(Int32, Int32)] = []
     for gy in 0..<pattern.height {
       for gx in 0..<pattern.width {
-        let cell = pattern.cells[gy * pattern.width + gx]
-        if cell >= 0 &&
-          cell < palette.length() &&
-          palette[cell].code == entry.code {
+        if pattern.cell_at(gx, gy) == idx {
           positions.push((gx + 1, gy + 1))
         }
       }
     }
-    groups.push({ code: entry.code, positions, })
+    groups.push({ code: palette[idx].code, positions, })
   }
   groups
 }
@@ -93,7 +117,7 @@ pub fn export_positions_json(
       s += ", "
     }
     s += "{\"code\": \"" +
-      group.code +
+      json_escape(group.code) +
       "\", \"count\": " +
       group.positions.length().to_string() +
       ", \"positions\": ["

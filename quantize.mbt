@@ -81,10 +81,12 @@ pub fn quantize(
       for y in y0..<min_int(y1, src_height) {
         for x in x0..<min_int(x1, src_width) {
           let p = pixels[y * src_width + x]
-          sr += p.r.to_double()
-          sg += p.g.to_double()
-          sb += p.b.to_double()
-          sa += p.a.to_double()
+          // Clamp like Pixel::solid/Rgb::new: struct literals can
+          // carry out-of-range channels that would skew the average.
+          sr += clamp255(p.r).to_double()
+          sg += clamp255(p.g).to_double()
+          sb += clamp255(p.b).to_double()
+          sa += clamp255(p.a).to_double()
           n += 1.0
         }
       }
@@ -121,6 +123,7 @@ pub fn quantize(
       for k in 0..<cache_keys.length() {
         if cache_keys[k] == key {
           idx = cache_vals[k]
+          break
         }
       }
       if idx == -2 {
