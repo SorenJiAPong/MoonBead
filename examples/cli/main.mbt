@@ -75,7 +75,7 @@ async fn main {
 fn main {
   // Reference the native-only imports so non-native builds stay
   // warning-free; the real converter is the native main above.
-  let _kind : @fs.FileKind = Unknown
+  let _read = @fs.read_text
   let _args = @env.args()
   let _palette = @moonbead.demo_palette()
   println(
