@@ -9,9 +9,8 @@ pub fn delta_e_2000(c1 : Lab, c2 : Lab) -> Double {
   let c1_ab = (c1.a * c1.a + c1.b * c1.b).sqrt()
   let c2_ab = (c2.a * c2.a + c2.b * c2.b).sqrt()
   let c_ab_mean = (c1_ab + c2_ab) / 2.0
-  let c_ab_mean7 = @math.pow(c_ab_mean, 7.0)
-  let g = 0.5 *
-    (1.0 - (c_ab_mean7 / (c_ab_mean7 + @math.pow(25.0, 7.0))).sqrt())
+  let c_ab_mean7 = pow7(c_ab_mean)
+  let g = 0.5 * (1.0 - (c_ab_mean7 / (c_ab_mean7 + 6103515625.0)).sqrt())
   let a1p = c1.a * (1.0 + g)
   let a2p = c2.a * (1.0 + g)
   let c1p = (a1p * a1p + c1.b * c1.b).sqrt()
@@ -46,13 +45,12 @@ pub fn delta_e_2000(c1 : Lab, c2 : Lab) -> Double {
     0.24 * @math.cos(deg2rad(2.0 * hp_mean)) +
     0.32 * @math.cos(deg2rad(3.0 * hp_mean + 6.0)) -
     0.20 * @math.cos(deg2rad(4.0 * hp_mean - 63.0))
-  let d_theta = 30.0 * @math.exp(-@math.pow((hp_mean - 275.0) / 25.0, 2.0))
-  let cp_mean7 = @math.pow(cp_mean, 7.0)
-  let rc = 2.0 * (cp_mean7 / (cp_mean7 + @math.pow(25.0, 7.0))).sqrt()
-  let sl = 1.0 +
-    0.015 *
-    @math.pow(lp_mean - 50.0, 2.0) /
-    (20.0 + @math.pow(lp_mean - 50.0, 2.0)).sqrt()
+  let d_theta_arg = (hp_mean - 275.0) / 25.0
+  let d_theta = 30.0 * @math.exp(-(d_theta_arg * d_theta_arg))
+  let cp_mean7 = pow7(cp_mean)
+  let rc = 2.0 * (cp_mean7 / (cp_mean7 + 6103515625.0)).sqrt()
+  let lp_dev = lp_mean - 50.0
+  let sl = 1.0 + 0.015 * (lp_dev * lp_dev) / (20.0 + lp_dev * lp_dev).sqrt()
   let sc = 1.0 + 0.045 * cp_mean
   let sh = 1.0 + 0.015 * cp_mean * t
   let rt = -@math.sin(deg2rad(2.0 * d_theta)) * rc
@@ -80,4 +78,14 @@ fn hue_angle(b : Double, ap : Double) -> Double {
       deg
     }
   }
+}
+
+///|
+/// x^7 by multiplication: `pow` is the hot spot when nearest-color
+/// search runs CIEDE2000 millions of times, and integer powers do
+/// not need the general transcendental path.
+fn pow7(x : Double) -> Double {
+  let x2 = x * x
+  let x4 = x2 * x2
+  x4 * x2 * x
 }

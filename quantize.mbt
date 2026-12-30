@@ -27,14 +27,33 @@ pub(all) struct Pattern {
 }
 
 ///|
+/// Dithering strategy for `quantize`.
+pub(all) enum DitherMode {
+  /// No dithering: each cell independently maps to its nearest
+  /// chart color. Cleanest for flat cartoon-style artwork.
+  NoDither
+  /// Floyd-Steinberg error diffusion: quantization error is pushed
+  /// into not-yet-processed neighbors, smoothing gradients at the
+  /// cost of speckle.
+  FloydSteinberg
+  /// Bayer 4x4 ordered dithering: a fixed threshold pattern offsets
+  /// each cell before mapping. Fully deterministic and spatially
+  /// regular — the speckle forms a stable texture instead of
+  /// wandering, which some crafters prefer on large flat areas.
+  Bayer
+}
+
+///|
 /// Quantize a pixel matrix onto a bead grid.
 ///
 /// Each grid cell averages the source pixels it covers (area average);
 /// cells whose average alpha is below 128 become empty (-1). When
-/// `dither` is true, Floyd-Steinberg error diffusion is applied in sRGB
-/// space before nearest-color mapping, which smooths gradients at the
-/// cost of speckle. Dithering is off by default: flat cartoon-style
-/// artwork usually looks cleaner without it.
+/// `dither` is true (or `dither_mode` selects a strategy),
+/// dithering is applied in sRGB space before nearest-color mapping,
+/// which smooths gradients at the cost of speckle. Dithering is off
+/// by default: flat cartoon-style artwork usually looks cleaner
+/// without it. The legacy `dither=true` means Floyd-Steinberg and
+/// takes precedence over `dither_mode`.
 ///
 /// `pixels` must hold at least `src_width * src_height` entries
 /// (row-major); a short buffer or non-positive dimension yields an
@@ -52,7 +71,9 @@ pub fn quantize(
   grid_height : Int32,
   palette : Array[BeadColor],
   dither~ : Bool = false,
+  dither_mode~ : DitherMode = NoDither,
 ) -> Pattern {
+  let mode = if dither { FloydSteinberg } else { dither_mode }
   let cells : Array[Int32] = []
   if src_width <= 0 || src_height <= 0 || grid_width <= 0 || grid_height <= 0 {
     return { width: 0, height: 0, cells, }
@@ -113,10 +134,14 @@ pub fn quantize(
         cells.push(-1)
         continue
       }
+      let offset = match mode {
+        Bayer => bayer_offset(gx, gy)
+        _ => 0.0
+      }
       let rgb = Rgb::new(
-        round_clamp(work_r[i]),
-        round_clamp(work_g[i]),
-        round_clamp(work_b[i]),
+        round_clamp(work_r[i] + offset),
+        round_clamp(work_g[i] + offset),
+        round_clamp(work_b[i] + offset),
       )
       let key = rgb.r * 65536 + rgb.g * 256 + rgb.b
       let mut idx = -2
@@ -132,7 +157,7 @@ pub fn quantize(
         cache_vals.push(idx)
       }
       cells.push(idx)
-      if dither && idx >= 0 {
+      if mode is FloydSteinberg && idx >= 0 {
         let chosen = palette[idx].rgb
         let er = work_r[i] - chosen.r.to_double()
         let eg = work_g[i] - chosen.g.to_double()
@@ -245,4 +270,18 @@ fn max_int(a : Int32, b : Int32) -> Int32 {
   } else {
     b
   }
+}
+
+///|
+/// Bayer 4x4 ordered-dither offset for a cell, in sRGB units. The
+/// threshold matrix is the classic recursive Bayer pattern; the
+/// offset spans roughly -28..+28 so a mid-gray cell against a
+/// black/white chart alternates in a regular texture while colors
+/// already on the chart (error well under the offset range) stay
+/// put in most cells. Same input always yields the same offset:
+/// no randomness anywhere in the pipeline.
+fn bayer_offset(x : Int32, y : Int32) -> Double {
+  let matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+  let rank = matrix[y % 4 * 4 + x % 4].to_double()
+  (rank / 15.0 - 0.5) * 56.0
 }

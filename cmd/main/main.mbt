@@ -94,4 +94,19 @@ fn main {
   for w in warnings {
     println("  \{w.code_a} vs \{w.code_b}: delta E \{w.delta_e}")
   }
+  // SVG chart for browser viewing, generic chart scale, Bayer mode.
+  println("SVG chart bytes: \{@moonbead.export_svg(pattern, palette).length()}")
+  println("Generic chart entries: \{@moonbead.generic_full_palette().length()}")
+  let bayer = @moonbead.quantize(
+    pixels,
+    12,
+    10,
+    12,
+    10,
+    palette,
+    dither_mode=Bayer,
+  )
+  println("Bayer dither colors used: \{@moonbead.used_color_count(bayer)}")
+  let fitted = @moonbead.resize_to_fit({ width: 12, height: 10, pixels, }, 6, 6)
+  println("Resized to fit 6x6 board: \{fitted.width}x\{fitted.height}")
 }

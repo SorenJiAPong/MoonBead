@@ -1,6 +1,6 @@
 name = "SorenJiAPong/moonbead"
 
-version = "0.3.1"
+version = "0.4.0"
 
 readme = "README.md"
 
@@ -10,4 +10,4 @@ license = "MIT"
 
 keywords = [ "fuse-bead", "perler", "color", "ciede2000", "pattern" ]
 
-description = "Fuse-bead pattern generation core library: CIELAB/CIEDE2000 nearest-color mapping to bead color charts, grid quantization, dithering, bead statistics and coordinate export."
+description = "Fuse-bead pattern generation core library: PPM/PGM/BMP decoding, resize, CIELAB/CIEDE2000 nearest-color mapping to bead color charts, grid quantization with Floyd-Steinberg/Bayer dithering, bead statistics, SVG/JSON/text coordinate export."

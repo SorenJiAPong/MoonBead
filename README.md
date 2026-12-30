@@ -5,7 +5,9 @@
 [![mooncakes](https://img.shields.io/badge/mooncakes-SorenJiAPong%2Fmoonbead-blue)](https://mooncakes.io/docs/SorenJiAPong/moonbead)
 
 MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核心库：
-把图片像素映射到固定拼豆色卡的色号，输出带坐标的图纸数据和用豆清单。
+从图片文件（PPM/PGM/BMP 解码）或像素矩阵出发，缩放适配拼板、把颜色
+映射到固定拼豆色卡的色号，输出带坐标的图纸（文本/SVG/JSON）、
+用豆清单与拼豆进度数据。
 
 解决的真实问题：屏幕 RGB 颜色与实体豆子色号对不上、按 RGB 欧氏距离选色
 导致成品偏色、手工数豆易错。MoonBead 把最核心、可复用的算法层抽成
@@ -20,11 +22,30 @@ MoonBead 是用 MoonBit 实现的拼豆（fuse bead / Perler）图纸生成核�
 - **色卡与子集**（`palette.mbt`）：色卡条目含色号、名称、sRGB 与预计算
   Lab；`palette_subset` 只保留手头已有的色号（缺货/未买的豆不参与选色）；
   最近色按 CIEDE2000 线性扫描，平局取先出现者，结果确定。
-- **网格量化**（`quantize.mbt`）：输入像素矩阵（RGBA + 宽高，核心库不做
-  图片解码）与目标网格，区域平均采样；平均 alpha < 128 的格子为空格；
-  可选 Floyd–Steinberg 抖动（默认关，卡通图通常不开更干净）。
+- **图片解码**（`image.mbt`）：纯 MoonBit 解码 PPM/PGM（P2/P3/P5/P6，
+  含注释、maxval 缩放、16 位采样）与 BMP（24/32 位未压缩、上下翻转、
+  行填充、全零 alpha 按不透明处理）；`decode_image` 按魔数自动识别，
+  `encode_ppm` 写回二进制 PPM。坏文件返回带说明的 `ImageError`，
+  不崩溃；超大尺寸头在分配内存前就被拒绝（上限 6400 万像素）。
+  PNG/JPEG 不在本库范围（见「限制」）。
+- **缩放**（`resize.mbt`）：`resize_pixels` 区域平均（照片缩小不丢色）
+  与最近邻（像素画不糊边、不造新色）两种模式，alpha 同步处理；
+  `fit_grid` 等比适配拼板且不放大，`resize_to_fit` 一步把照片缩到
+  100×100 板内。
+- **网格量化**（`quantize.mbt`）：输入像素矩阵（RGBA + 宽高）与目标
+  网格，区域平均采样；平均 alpha < 128 的格子为空格；可选抖动
+  （默认关，卡通图通常不开更干净）：Floyd–Steinberg 误差扩散与
+  Bayer 4×4 有序抖动（纹理规整、完全确定）两种模式。
   像素数组短于声明的宽×高、或维度非正时返回空图纸而非崩溃，
   输入校验有边界测试（含超大尺寸防溢出）。
+- **SVG 图纸**（`svg.mbt`）：`export_svg` 输出独立 SVG——每格按豆子
+  参考色填色、格内印色号（字色按明度自动黑/白）、上下左右坐标、
+  细网格线 + 每 10 格红线，浏览器打开即可放大逐格照着拼；
+  色号做 XML 转义与非法控制字符替换，文档恒可解析。
+- **通用色卡**（`generic_palette.mbt`）：216 色 web-safe 色阵
+  （`G001`–`G216`）+ 24 阶灰阶（`GY00`–`GY23`，黑白/灰度图专用）
+  = 240 色，规模与真实色卡同量级，供演示、基准与管线测试；
+  色号明确标注 generic，不是任何品牌色号，不冒充。
 - **用豆统计**（`stats.mbt`）：每色号颗数（降序）、总颗数、按豆径
   （2.6mm / 5mm）换算成品尺寸（cm）。各色颗数之和恒等于非空格数。
 - **坐标导出**（`export.mbt`）：JSON（meta、palette、每格 x/y/code、统计）
@@ -95,9 +116,13 @@ moon add SorenJiAPong/moonbead
 ## 快速开始
 
 ```bash
-moon test               # 运行全部测试（29 个）
+moon test               # 运行全部测试（48 个）
 moon run cmd/main       # 完整演示：12x10 爱心图纸 + 用豆清单 + 全部功能
-moon run examples/minimal  # 最小示例：像素进，图纸 + 用豆清单出
+moon run examples/minimal   # 最小示例：像素进，图纸 + 用豆清单出
+moon run examples/endtoend  # 端到端：PPM 字节解码→适配拼板→量化→文本/SVG/JSON
+moon run --target native examples/cli -- examples/endtoend/sample.ppm
+                        # CLI 转换器：图片文件进，SVG+JSON 文件出（写在图片旁）
+moon bench              # 基准测试（量化/CIEDE2000/解码/SVG 导出）
 ```
 
 示例输出（节选）：
@@ -139,15 +164,95 @@ Bead shopping list:
 Total beads: 7
 ```
 
+端到端示例（`moon run examples/endtoend`）输出节选——内嵌的 P6 PPM
+字节解码后适配 100×100 板、量化、导出（同图样本数据在
+`examples/endtoend/sample.ppm`，P3 文本形式可直接查看）：
+
+```text
+Decoded PPM: 12x10
+Fitted to 100x100 board: 12x10
+     1  2  3  4  5  6  7  8  9  10 | 11 12
+   1 H1 H1 H1 H1 H1 H1 H1 H1 H1 H1 | H1 H1
+   ...
+Bead shopping list:
+  H1: 54
+  A1: 40
+  H7: 24
+  A2: 2
+Total beads: 120
+SVG chart: 24279 bytes (open in a browser to bead from)
+JSON export: 4079 bytes
+Generic chart entries: 240
+```
+
+CLI 转换器（native 目标，文件读写走 `moonbitlang/core/async/fs`）
+对样本图的真实输出，SVG/JSON 写在图片文件旁边：
+
+```text
+$ moon run --target native examples/cli -- examples/endtoend/sample.ppm
+examples/endtoend/sample.ppm: 12x10 -> 12x10 chart, 120 beads
+  H1: 54
+  A1: 40
+  H7: 24
+  A2: 2
+wrote examples/endtoend/sample.svg and examples/endtoend/sample.json
+```
+
+## 功能矩阵
+
+| 阶段 | 能力 | 入口 |
+| :--- | :--- | :--- |
+| 输入 | PPM/PGM/BMP 解码、格式嗅探、PPM 写出 | `decode_image` / `decode_pnm` / `decode_bmp` / `encode_ppm` |
+| 预处理 | 区域平均/最近邻缩放、等比适配拼板 | `resize_pixels` / `fit_grid` / `resize_to_fit` |
+| 选色 | CIEDE2000 最近色、色卡子集、通用 240 色卡 | `nearest_code` / `palette_subset` / `generic_full_palette` |
+| 量化 | 网格量化、Floyd–Steinberg / Bayer 抖动、限色合并 | `quantize` / `limit_colors` |
+| 图纸 | 文本/SVG/JSON 图纸、拼板分页、镜像裁边 | `export_text` / `export_svg` / `export_json` / `export_pages` |
+| 统计 | 用豆清单、成品尺寸、保真度量 | `bead_counts` / `finished_size_cm` / `mean_delta_e` |
+| 拼豆过程 | 背景模式、进度存档、防看岔引导、相近色警告 | `apply_background` / `export_progress` / `row_guide` |
+| 硬件 | 智能板逐色坐标、52/104 规格校验 | `positions_by_color` / `board_fit_report` |
+| 互换 | 色卡 CSV 导入导出、跨品牌色号对照 | `parse_palette_csv` / `cross_code` |
+
+## 架构
+
+```mermaid
+flowchart LR
+  A[PPM/PGM/BMP 文件] --> B[image.mbt 解码]
+  A2[调用方像素矩阵] --> C
+  B --> C[resize.mbt 缩放适配拼板]
+  C --> D[quantize.mbt 量化+抖动]
+  E[色卡: demo/通用240/CSV导入] --> D
+  F[color+delta_e CIEDE2000] --> D
+  D --> G[Pattern 图纸]
+  G --> H[export 文本/SVG/JSON/分页]
+  G --> I[stats 用豆清单/尺寸]
+  G --> J[session 进度/引导/警告]
+  G --> K[smartboard 逐色坐标]
+  G --> L[background/limit/transform 后处理]
+```
+
+核心是纯函数管线：每一步输入输出都是普通数据结构（`DecodedImage`、
+像素数组、`Pattern`），无全局状态、同输入恒同输出，四目标
+（wasm/wasm-gc/js/native）行为一致；文件读写只在 `examples/cli`
+的 native 入口里，库本身不碰文件系统。
+
 ## API 速览
 
 ```moonbit
+// 图片文件字节 -> 像素（PPM/PGM/BMP 自动识别，坏文件返回 Err 不崩溃）
+let image = match @moonbead.decode_image(file_bytes) {
+  Ok(img) => img
+  Err(e) => fail(e.message())
+}
+let fitted = @moonbead.resize_to_fit(image, 100, 100)  // 等比适配拼板
 let palette = @moonbead.demo_palette()              // 内置示例色卡
 let owned = @moonbead.palette_subset(palette, ["H1", "H7", "A1"])
 let pattern = @moonbead.quantize(pixels, 12, 10, 12, 10, owned, dither=false)
 let counts = @moonbead.bead_counts(pattern, owned)  // 用豆清单
 let json = @moonbead.export_json(pattern, owned)    // JSON 图纸
 let text = @moonbead.export_text(pattern, owned)    // 文本图纸
+let svg = @moonbead.export_svg(pattern, owned)      // SVG 图纸，浏览器打开拼
+let bayer = @moonbead.quantize(pixels, 12, 10, 12, 10, owned, dither_mode=Bayer)
+let big_chart = @moonbead.generic_full_palette()    // 通用 240 色（非品牌色号）
 
 // 背景：不拼背景（边缘泛洪去除，内部同色保留）
 let no_bg = @moonbead.apply_background(pattern, owned, RemoveBorder)
@@ -181,7 +286,8 @@ let warnings = @moonbead.similar_color_warnings(capped, owned)
 
 真实色卡由调用方以数据形式传入（`BeadColor::new(code, name, rgb)`），
 本库不抓取、不分发任何品牌的全量色卡数据；内置 `demo_palette` 只有
-14 个示例色，仅供示例与测试。
+14 个示例色，`generic_full_palette` 是 240 色通用色阵（色号为本库
+自有 generic 标注），都仅供示例、基准与管线验证，买豆请用真实色卡。
 
 ## 为什么做这个项目（来自真实拼豆经验）
 
@@ -235,8 +341,11 @@ let warnings = @moonbead.similar_color_warnings(capped, owned)
 | 文件 | 职责 |
 | :--- | :--- |
 | `color.mbt` / `delta_e.mbt` | sRGB→CIELAB 转换、CIEDE2000 色差 |
+| `image.mbt` / `resize.mbt` | PPM/PGM/BMP 解码与 PPM 写出、缩放与拼板适配 |
 | `palette.mbt` / `palette_io.mbt` | 色卡与子集约束、CSV 导入导出、hex 互转 |
-| `quantize.mbt` | 网格量化、区域平均、Floyd–Steinberg 抖动、输入校验 |
+| `generic_palette.mbt` | 通用 216 色阵 + 24 阶灰阶（generic 标注） |
+| `quantize.mbt` | 网格量化、区域平均、Floyd–Steinberg/Bayer 抖动、输入校验 |
+| `svg.mbt` | SVG 图纸导出（格内色号、坐标、每 10 格红线） |
 | `background.mbt` / `limit.mbt` | 背景模式（泛洪去边等）、限色合并 |
 | `export.mbt` / `stats.mbt` | JSON/文本图纸、分页导出、用豆统计与尺寸 |
 | `brand.mbt` | 跨品牌色号对照与覆盖率 |
@@ -245,7 +354,10 @@ let warnings = @moonbead.similar_color_warnings(capped, owned)
 | `session.mbt` | 拼豆进度存档、防看岔引导、相近色警告 |
 | `cmd/main/` | 完整功能演示（`moon run cmd/main`） |
 | `examples/minimal/` | 最小使用样例（`moon run examples/minimal`） |
-| `moonbead_test.mbt` | 29 个测试：核心路径、边界与异常输入、伪随机不变量 |
+| `examples/endtoend/` | 端到端管线示例 + `sample.ppm` 样本数据 |
+| `examples/cli/` | native CLI 转换器：图片文件→SVG/JSON 文件 |
+| `moonbead_test.mbt` | 48 个测试：核心路径、边界与异常输入、伪随机不变量 |
+| `moonbead_bench_test.mbt` | 基准：量化/CIEDE2000/解码/SVG（`moon bench`） |
 
 ## 开发与验证
 
@@ -256,7 +368,19 @@ moon test                # 全部测试
 moon test --target all   # wasm / wasm-gc / js / native 四目标
 moon fmt --check         # 格式检查
 moon run cmd/main        # 完整演示
+moon bench --release --target native  # 基准（release/native）
 ```
+
+本机实测（2026-12-30，release/native，`moon bench` 均值；机器为
+云端共享 CPU，绝对值仅供量级参考）：
+
+| 基准 | 均值 |
+| :--- | :--- |
+| 量化 100×100 渐变图 × 通用 240 色卡（每格颜色皆不同，最坏情况） | 652 ms |
+| 量化 100×100 × demo 14 色卡 + Bayer 抖动 | 67 ms |
+| CIEDE2000 批量 10000 次 | 2.49 ms |
+| 解码 PPM 100×100 | 0.47 ms |
+| 导出 SVG 100×100 图纸 | 15 ms |
 
 CI（`.github/workflows/ci.yml`）在 Ubuntu/macOS/Windows 三系统上
 跑同样的检查、构建与测试（含 `--release`）。
@@ -267,8 +391,10 @@ CI（`.github/workflows/ci.yml`）在 Ubuntu/macOS/Windows 三系统上
   差异很大，RGB 距离选出的"最近色"拼出来经常偏色；CIEDE2000 是
   工业界标准感知色差，代价是每格对数百色卡做一次完整公式计算，
   在拼豆网格规模（万级格子）下线性扫描完全够快。
-- **为何核心库不做图片解码**：解码是格式问题，与选色算法无关；
-  输入像素矩阵让库零格式依赖、可确定性测试，前端/CLI 各自解码。
+- **为何只解码 PPM/PGM/BMP**：这三种格式无压缩、无专利、可纯
+  MoonBit 零依赖实现且可确定性测试，覆盖「从文件到图纸」的完整
+  闭环；PNG/JPEG 需要 DEFLATE/DCT 解码器，体积与攻击面都大得多，
+  留给调用方（解码后把像素矩阵喂给本库即可）。
 - **为何抖动默认关**：抖动平滑渐变但产生噪点，卡通/像素风图纸
   关掉更接近手工成品观感；照片类可按需开启。
 
@@ -277,6 +403,27 @@ CI（`.github/workflows/ci.yml`）在 Ubuntu/macOS/Windows 三系统上
 mooncakes 已有通用颜色库（颜色转换、调色板等）。MoonBead 是其下游
 **应用层领域库**：固定色卡色号映射、色板子集约束、拼豆网格量化、
 带坐标图纸与用豆清单导出——面向实体手工的完整链路，通用库没有。
+
+| | 通用颜色库 | MoonBead |
+| :--- | :--- | :--- |
+| 颜色转换/色差 | 有 | 有（CIEDE2000，公开向量回归） |
+| 图片文件解码 | 通常无 | PPM/PGM/BMP 纯 MoonBit 解码 |
+| 固定色卡色号映射 | 无 | 核心功能，含子集约束与限色 |
+| 网格量化/抖动 | 无 | 区域平均 + Floyd–Steinberg/Bayer |
+| 图纸导出 | 无 | 文本/SVG/JSON/分页，带坐标与红线 |
+| 手工过程支持 | 无 | 进度存档、防看岔、智能板逐色坐标 |
+
+## 限制（如实写）
+
+- 不解码 PNG/JPEG/WebP：调用方解码后传像素矩阵，或先转成
+  PPM/BMP 再喂 `decode_image` / CLI。
+- 内置色卡（demo 14 色、generic 240 色）不是任何品牌色卡；
+  真实买豆必须用 `parse_palette_csv` 导入手头豆子的真实色卡。
+- 最近色是线性扫描：240 色卡 × 100×100 全渐变最坏约 0.65 s
+  （release/native 实测）；平面图有颜色缓存，实际快得多。
+  色卡到千级时应考虑空间索引，本库暂未做。
+- CLI 文件读写仅 native 目标（`async/fs` 限制）；库本身四目标可用。
+- 解码像素上限 6400 万，超限明确报错而非截断。
 
 ## 参考来源
 

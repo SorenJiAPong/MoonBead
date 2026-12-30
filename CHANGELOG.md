@@ -3,6 +3,46 @@
 All notable changes to MoonBead are recorded here.
 Format follows Keep a Changelog; versions follow SemVer.
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- Image decoding (`image.mbt`): pure-MoonBit PPM/PGM (P2/P3/P5/P6,
+  comments, maxval scaling, 16-bit samples) and BMP (24/32-bit
+  uncompressed, bottom-up/top-down, row padding, zero-alpha treated
+  as opaque) decoders returning `Result[DecodedImage, ImageError]`;
+  malformed input errors with a message instead of crashing, and
+  oversized headers are rejected before allocating. `decode_image`
+  sniffs the format; `encode_ppm` writes binary PPM back out.
+- Resize (`resize.mbt`): `resize_pixels` with box-average and
+  nearest-neighbor modes, `fit_grid` aspect-preserving board fit
+  (never upscales), `resize_to_fit` one-call photo-to-board resize.
+- Bayer 4x4 ordered dithering via `quantize(..., dither_mode=Bayer)`,
+  alongside the existing Floyd-Steinberg (`dither=true` keeps its
+  meaning and takes precedence).
+- SVG chart export (`svg.mbt`): per-cell color rects with the code
+  printed inside, coordinates, grid lines and red guides every 10
+  cells, XML escaping, contrast-chosen code text. Opens in any
+  browser.
+- Generic charts (`generic_palette.mbt`): 216 web-safe colors
+  (`G001`..`G216`), a 24-step gray ramp (`GY00`..`GY23`), and the
+  combined 240-entry chart. Codes are explicitly generic labels,
+  not vendor codes.
+- Examples: `examples/endtoend` (embedded PPM bytes through decode,
+  fit, quantize, text/SVG/JSON export, with `sample.ppm` data file)
+  and `examples/cli` (native-target file converter: PPM/BMP file in,
+  SVG + JSON files out, shopping list on stdout).
+- Benchmarks (`moonbead_bench_test.mbt`, run `moon bench`):
+  quantize, CIEDE2000 batch, PPM decode, SVG export.
+
+### Changed
+- CIEDE2000 hot path avoids general `pow` for integer powers
+  (measured ~2.4x faster on the 10k batch benchmark); SVG export
+  joins string parts pairwise instead of quadratic concatenation
+  (100x100 chart: ~1.37 s -> ~15 ms, release/native).
+- Tests: 29 -> 48 (decoders incl. malformed input, resize modes,
+  fit-grid, Bayer determinism, SVG structure/escaping, generic
+  charts, end-to-end pipeline).
+
 ## [0.3.1] - 2026-12-30
 
 ### Fixed

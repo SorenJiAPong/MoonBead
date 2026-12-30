@@ -22,11 +22,19 @@ pub fn column_guide(Pattern, Array[BeadColor], Int32) -> String
 
 pub fn cross_code(Array[CrossRef], String, String, String) -> String
 
+pub fn decode_bmp(Bytes) -> Result[DecodedImage, ImageError]
+
+pub fn decode_image(Bytes) -> Result[DecodedImage, ImageError]
+
+pub fn decode_pnm(Bytes) -> Result[DecodedImage, ImageError]
+
 pub fn delta_e_2000(Lab, Lab) -> Double
 
 pub fn demo_cross_refs() -> Array[CrossRef]
 
 pub fn demo_palette() -> Array[BeadColor]
+
+pub fn encode_ppm(Array[Pixel], Int32, Int32) -> Bytes
 
 pub fn export_json(Pattern, Array[BeadColor]) -> String
 
@@ -38,11 +46,21 @@ pub fn export_progress(Progress) -> String
 
 pub fn export_remaining_text(Pattern, Array[BeadColor], Progress) -> String
 
+pub fn export_svg(Pattern, Array[BeadColor], cell_size? : Int32, show_codes? : Bool) -> String
+
 pub fn export_text(Pattern, Array[BeadColor]) -> String
 
 pub fn export_text_guided(Pattern, Array[BeadColor], highlight_row? : Int32) -> String
 
 pub fn finished_size_cm(Pattern, Double) -> (Double, Double)
+
+pub fn fit_grid(Int32, Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn generic_full_palette() -> Array[BeadColor]
+
+pub fn generic_palette() -> Array[BeadColor]
+
+pub fn gray_palette() -> Array[BeadColor]
 
 pub fn import_progress(String) -> Progress
 
@@ -76,13 +94,17 @@ pub fn positions_of(Pattern, Array[BeadColor], String) -> Array[(Int32, Int32)]
 
 pub fn progress_ratio(Pattern, Array[BeadColor], Progress) -> Double
 
-pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool) -> Pattern
+pub fn quantize(Array[Pixel], Int32, Int32, Int32, Int32, Array[BeadColor], dither? : Bool, dither_mode? : DitherMode) -> Pattern
 
 pub fn ref_brands(Array[CrossRef]) -> Array[String]
 
 pub fn remaining_counts(Pattern, Array[BeadColor], Progress) -> Array[BeadCount]
 
 pub fn remaining_total(Pattern, Array[BeadColor], Progress) -> Int32
+
+pub fn resize_pixels(Array[Pixel], Int32, Int32, Int32, Int32, mode? : ResizeMode) -> Array[Pixel]
+
+pub fn resize_to_fit(DecodedImage, Int32, Int32, mode? : ResizeMode) -> DecodedImage
 
 pub fn row_guide(Pattern, Array[BeadColor], Int32) -> String
 
@@ -136,6 +158,26 @@ pub(all) struct CrossRef {
   aliases : Array[BrandCode]
 }
 
+pub(all) struct DecodedImage {
+  width : Int32
+  height : Int32
+  pixels : Array[Pixel]
+}
+
+pub(all) enum DitherMode {
+  NoDither
+  FloydSteinberg
+  Bayer
+}
+
+pub(all) enum ImageError {
+  UnsupportedFormat(String)
+  UnsupportedVariant(String)
+  InvalidHeader(String)
+  Truncated(String)
+}
+pub fn ImageError::message(Self) -> String
+
 pub(all) struct Lab {
   l : Double
   a : Double
@@ -170,6 +212,11 @@ pub fn Pixel::solid(Int32, Int32, Int32) -> Self
 pub(all) struct Progress {
   done_codes : Array[String]
   done_through_row : Int32
+}
+
+pub(all) enum ResizeMode {
+  BoxAverage
+  Nearest
 }
 
 pub(all) struct Rgb {

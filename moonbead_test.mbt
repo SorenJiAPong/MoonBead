@@ -945,3 +945,454 @@ test "robustness: inconsistent pattern, json escaping, csv quoting" {
   let wild_pattern = @moonbead.quantize(wild, 1, 1, 1, 1, palette)
   inspect(wild_pattern.cells[0] >= 0, content="true")
 }
+
+///|
+fn bytes_of(values : Array[Int32]) -> Bytes {
+  let out : Array[Byte] = []
+  for v in values {
+    out.push(v.to_byte())
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn bmp_header(
+  width : Int32,
+  height : Int32,
+  bpp : Int32,
+  data_len : Int32,
+) -> Array[Int32] {
+  // 54-byte BITMAPINFOHEADER file header, little-endian fields.
+  let h = [66, 77]
+  let file_size = 54 + data_len
+  for i in 0..<4 {
+    h.push(file_size / [1, 256, 65536, 16777216][i] % 256)
+  }
+  h.push(0)
+  h.push(0)
+  h.push(0)
+  h.push(0)
+  h.push(54)
+  h.push(0)
+  h.push(0)
+  h.push(0)
+  h.push(40)
+  h.push(0)
+  h.push(0)
+  h.push(0)
+  for v in [width, height] {
+    // Two's complement bytes, computed per byte to stay in Int32.
+    for i in 0..<4 {
+      let shifted = if v < 0 {
+        (v + 1) / [1, 256, 65536, 16777216][i]
+      } else {
+        v / [1, 256, 65536, 16777216][i]
+      }
+      let byte = if v < 0 { 255 + shifted % 256 } else { shifted % 256 }
+      h.push(if byte > 255 { byte - 256 } else { byte })
+    }
+  }
+  h.push(1)
+  h.push(0)
+  h.push(bpp % 256)
+  h.push(bpp / 256)
+  for _ in 0..<24 {
+    h.push(0)
+  }
+  h
+}
+
+///|
+test "ppm p6 binary decode" {
+  let data = b"P6\n2 1\n255\n\xdc\x28\x28\x32\x5a\xc8"
+  match @moonbead.decode_pnm(data) {
+    Ok(img) => {
+      inspect(img.width, content="2")
+      inspect(img.height, content="1")
+      inspect(img.pixels[0].r, content="220")
+      inspect(img.pixels[0].a, content="255")
+      inspect(img.pixels[1].b, content="200")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "ppm p3 ascii with comments and maxval scaling" {
+  let data = b"P3 # a comment\n2 1 # dims\n100\n100 0 50  0 100 0\n"
+  match @moonbead.decode_pnm(data) {
+    Ok(img) => {
+      inspect(img.pixels[0].r, content="255")
+      inspect(img.pixels[0].b, content="128")
+      inspect(img.pixels[1].g, content="255")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "pgm p5 and p2 grayscale decode" {
+  match @moonbead.decode_pnm(b"P5\n2 1\n255\n\x00\xff") {
+    Ok(img) => {
+      inspect(img.pixels[0].r, content="0")
+      inspect(img.pixels[1].g, content="255")
+      inspect(img.pixels[1].b, content="255")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+  match @moonbead.decode_pnm(b"P2\n1 1\n15\n15\n") {
+    Ok(img) => inspect(img.pixels[0].r, content="255")
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "ppm 16-bit samples decode big-endian" {
+  // maxval 65535, one red pixel: 0xFFFF, 0x0000, 0x8000 -> 255,0,128.
+  let data = b"P6\n1 1\n65535\n\xff\xff\x00\x00\x80\x00"
+  match @moonbead.decode_pnm(data) {
+    Ok(img) => {
+      inspect(img.pixels[0].r, content="255")
+      inspect(img.pixels[0].g, content="0")
+      inspect(img.pixels[0].b, content="128")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "pnm malformed input errors instead of crashing" {
+  inspect(
+    @moonbead.decode_pnm(b"P6\n2 2\n255\n\x01\x02") is Err(_),
+    content="true",
+  )
+  inspect(@moonbead.decode_pnm(b"P1\n1 1\n0\n") is Err(_), content="true")
+  inspect(
+    @moonbead.decode_pnm(b"P3\n1 1\n10\n11 0 0\n") is Err(_),
+    content="true",
+  )
+  inspect(@moonbead.decode_pnm(b"P3\n-2 1\n255\n") is Err(_), content="true")
+  inspect(
+    @moonbead.decode_pnm(b"P6\n99999 99999\n255\n") is Err(_),
+    content="true",
+  )
+  inspect(
+    @moonbead.decode_pnm(b"P6\n1 1\n0\n\x00\x00\x00") is Err(_),
+    content="true",
+  )
+  inspect(@moonbead.decode_pnm(b"") is Err(_), content="true")
+  match @moonbead.decode_pnm(b"P6\n2 2\n255\n\x01") {
+    Err(e) => inspect(e.message().contains("truncated"), content="true")
+    Ok(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "bmp 24-bit bottom-up decode with row padding" {
+  // 2x2: top row red,green; bottom row blue,white. File stores the
+  // bottom row first, BGR order, rows padded to 8 bytes.
+  let raster = [
+    255, 0, 0, 255, 255, 255, 0, 0, // bottom: blue, white
+     0, 0, 255, 0, 255, 0, 0, 0, // top: red, green
+  ]
+  let data = bytes_of(bmp_header(2, 2, 24, raster.length()) + raster)
+  match @moonbead.decode_bmp(data) {
+    Ok(img) => {
+      inspect(img.width, content="2")
+      inspect(img.pixels[0].r, content="255") // top-left red
+      inspect(img.pixels[1].g, content="255") // top-right green
+      inspect(img.pixels[2].b, content="255") // bottom-left blue
+      inspect(img.pixels[3].r, content="255") // bottom-right white
+      inspect(img.pixels[0].a, content="255")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "bmp 32-bit top-down alpha and zero-alpha opaque" {
+  // 1x2 top-down (negative height): half-transparent red, opaque blue.
+  let raster = [0, 0, 255, 128, 255, 0, 0, 255]
+  let data = bytes_of(bmp_header(1, -2, 32, raster.length()) + raster)
+  match @moonbead.decode_bmp(data) {
+    Ok(img) => {
+      inspect(img.pixels[0].r, content="255")
+      inspect(img.pixels[0].a, content="128")
+      inspect(img.pixels[1].b, content="255")
+      inspect(img.pixels[1].a, content="255")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+  // Uniformly zero alpha means opaque, not invisible.
+  let zero_alpha = [0, 0, 255, 0]
+  let data2 = bytes_of(bmp_header(1, 1, 32, 4) + zero_alpha)
+  match @moonbead.decode_bmp(data2) {
+    Ok(img) => inspect(img.pixels[0].a, content="255")
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "bmp malformed input errors instead of crashing" {
+  inspect(@moonbead.decode_bmp(b"BM") is Err(_), content="true")
+  let short_raster = bytes_of(bmp_header(4, 4, 24, 3) + [0, 0, 0])
+  inspect(@moonbead.decode_bmp(short_raster) is Err(_), content="true")
+  let eight_bit = bytes_of(bmp_header(1, 1, 8, 4) + [0, 0, 0, 0])
+  match @moonbead.decode_bmp(eight_bit) {
+    Err(e) => inspect(e.message().contains("8-bit"), content="true")
+    Ok(_) => inspect(false, content="true")
+  }
+  let compressed = bmp_header(1, 1, 24, 4) + [0, 0, 0, 0]
+  compressed[30] = 1 // BI_RLE8
+  inspect(@moonbead.decode_bmp(bytes_of(compressed)) is Err(_), content="true")
+}
+
+///|
+test "decode_image sniffs format and rejects png" {
+  inspect(
+    @moonbead.decode_image(b"P6\n1 1\n255\n\x01\x02\x03") is Ok(_),
+    content="true",
+  )
+  let png = bytes_of([137, 80, 78, 71, 13, 10, 26, 10])
+  match @moonbead.decode_image(png) {
+    Err(e) => inspect(e.message().contains("unsupported"), content="true")
+    Ok(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "encode_ppm round-trips through decode" {
+  let pixels = [
+    @moonbead.Pixel::solid(220, 40, 40),
+    @moonbead.Pixel::solid(1, 2, 3),
+  ]
+  let encoded = @moonbead.encode_ppm(pixels, 2, 1)
+  match @moonbead.decode_pnm(encoded) {
+    Ok(img) => {
+      inspect(img.pixels[0].r, content="220")
+      inspect(img.pixels[1].b, content="3")
+    }
+    Err(_) => inspect(false, content="true")
+  }
+  inspect(@moonbead.encode_ppm(pixels, 0, 1).length(), content="0")
+  // Short buffer pads black instead of crashing.
+  let padded = @moonbead.encode_ppm(pixels, 3, 1)
+  match @moonbead.decode_pnm(padded) {
+    Ok(img) => inspect(img.pixels[2].r, content="0")
+    Err(_) => inspect(false, content="true")
+  }
+}
+
+///|
+test "resize box average exact values and alpha" {
+  let pixels = [
+    @moonbead.Pixel::solid(0, 0, 0),
+    @moonbead.Pixel::solid(100, 100, 100),
+    @moonbead.Pixel::solid(200, 200, 200),
+    ({ r: 255, g: 255, b: 255, a: 0, } : @moonbead.Pixel),
+  ]
+  let one = @moonbead.resize_pixels(pixels, 2, 2, 1, 1)
+  inspect(one.length(), content="1")
+  inspect(one[0].r, content="139") // (0+100+200+255)/4 = 138.75
+  inspect(one[0].a, content="191") // (255*3+0)/4 = 191.25
+  inspect(@moonbead.resize_pixels(pixels, 2, 2, 0, 1).length(), content="0")
+  inspect(@moonbead.resize_pixels(pixels, 4, 4, 1, 1).length(), content="0")
+}
+
+///|
+test "resize nearest preserves pixel art exactly" {
+  let pixels = [
+    @moonbead.Pixel::solid(255, 0, 0),
+    @moonbead.Pixel::solid(0, 255, 0),
+    @moonbead.Pixel::solid(0, 0, 255),
+    @moonbead.Pixel::solid(255, 255, 255),
+  ]
+  let same = @moonbead.resize_pixels(pixels, 2, 2, 2, 2, mode=Nearest)
+  inspect(same[0].r, content="255")
+  inspect(same[3].b, content="255")
+  let big = @moonbead.resize_pixels(pixels, 2, 2, 4, 4, mode=Nearest)
+  // No invented colors: every output pixel is a source pixel.
+  for p in big {
+    let known = (p.r == 255 && p.g == 0) ||
+      (p.g == 255 && p.b == 0) ||
+      (p.b == 255 && p.r == 0) ||
+      (p.r == 255 && p.g == 255)
+    inspect(known, content="true")
+  }
+  inspect(big[0].r, content="255")
+  inspect(big[15].r, content="255")
+}
+
+///|
+test "fit_grid preserves aspect and never upscales" {
+  let (w1, h1) = @moonbead.fit_grid(400, 300, 100, 100)
+  inspect(w1, content="100")
+  inspect(h1, content="75")
+  let (w2, h2) = @moonbead.fit_grid(300, 400, 100, 100)
+  inspect(w2, content="75")
+  inspect(h2, content="100")
+  let (w3, h3) = @moonbead.fit_grid(50, 40, 100, 100)
+  inspect(w3, content="50")
+  inspect(h3, content="40")
+  let (w4, h4) = @moonbead.fit_grid(1000, 10, 100, 100)
+  inspect(w4, content="100")
+  inspect(h4, content="1")
+  let (w5, _) = @moonbead.fit_grid(0, 10, 100, 100)
+  inspect(w5, content="0")
+}
+
+///|
+test "resize_to_fit board pipeline and invalid input" {
+  let pixels : Array[@moonbead.Pixel] = []
+  for _ in 0..<(200 * 100) {
+    pixels.push(@moonbead.Pixel::solid(200, 30, 30))
+  }
+  let img : @moonbead.DecodedImage = { width: 200, height: 100, pixels, }
+  let fitted = @moonbead.resize_to_fit(img, 100, 100)
+  inspect(fitted.width, content="100")
+  inspect(fitted.height, content="50")
+  inspect(fitted.pixels.length(), content="5000")
+  inspect(fitted.pixels[0].r, content="200")
+  let bad : @moonbead.DecodedImage = { width: 10, height: 10, pixels: [], }
+  inspect(@moonbead.resize_to_fit(bad, 100, 100).width, content="0")
+}
+
+///|
+test "bayer dithering deterministic texture, fs mode equals legacy" {
+  let palette = [
+    @moonbead.BeadColor::new("K", "black", @moonbead.Rgb::new(0, 0, 0)),
+    @moonbead.BeadColor::new("W", "white", @moonbead.Rgb::new(255, 255, 255)),
+  ]
+  let pixels : Array[@moonbead.Pixel] = []
+  for _ in 0..<(16 * 16) {
+    pixels.push(@moonbead.Pixel::solid(128, 128, 128))
+  }
+  let plain = @moonbead.quantize(pixels, 16, 16, 16, 16, palette)
+  let bayer = @moonbead.quantize(
+    pixels,
+    16,
+    16,
+    16,
+    16,
+    palette,
+    dither_mode=Bayer,
+  )
+  let bayer2 = @moonbead.quantize(
+    pixels,
+    16,
+    16,
+    16,
+    16,
+    palette,
+    dither_mode=Bayer,
+  )
+  inspect(bayer.cells == bayer2.cells, content="true")
+  // Mid-gray: plain picks one side everywhere, Bayer mixes both.
+  inspect(@moonbead.used_color_count(plain), content="1")
+  inspect(@moonbead.used_color_count(bayer), content="2")
+  let legacy = @moonbead.quantize(pixels, 16, 16, 16, 16, palette, dither=true)
+  let fs_mode = @moonbead.quantize(
+    pixels,
+    16,
+    16,
+    16,
+    16,
+    palette,
+    dither_mode=FloydSteinberg,
+  )
+  inspect(legacy.cells == fs_mode.cells, content="true")
+}
+
+///|
+test "svg export structure codes guides escaping" {
+  let palette = [
+    @moonbead.BeadColor::new("H1", "white", @moonbead.Rgb::new(255, 255, 255)),
+    @moonbead.BeadColor::new("A<&", "odd", @moonbead.Rgb::new(20, 20, 20)),
+  ]
+  let pattern : @moonbead.Pattern = {
+    width: 12,
+    height: 2,
+    cells: [
+      0, 1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    ],
+  }
+  let svg = @moonbead.export_svg(pattern, palette)
+  inspect(svg.contains("<svg"), content="true")
+  inspect(svg.contains("</svg>"), content="true")
+  inspect(svg.contains(">H1<"), content="true")
+  inspect(svg.contains("A&lt;&amp;"), content="true")
+  inspect(svg.contains("#E53935"), content="true") // red guide lines
+  inspect(svg.contains("#EEEEEE"), content="true") // empty cell
+  inspect(svg.contains(">12<"), content="true") // column coordinate
+  inspect(svg.contains("#FFFFFF"), content="true")
+  let bare = @moonbead.export_svg(pattern, palette, show_codes=false)
+  inspect(bare.contains(">H1<"), content="false")
+}
+
+///|
+test "generic palette 216 websafe unique labeled generic" {
+  let palette = @moonbead.generic_palette()
+  inspect(palette.length(), content="216")
+  inspect(palette[0].code, content="G001")
+  inspect(palette[0].rgb.r, content="0")
+  inspect(palette[215].code, content="G216")
+  inspect(palette[215].rgb.r, content="255")
+  inspect(palette[215].name.contains("generic"), content="true")
+  let seen : Array[String] = []
+  for entry in palette {
+    inspect(seen.contains(entry.code), content="false")
+    seen.push(entry.code)
+  }
+  // Pure red exists in the grid and maps to itself.
+  inspect(
+    @moonbead.nearest_code(palette, @moonbead.Rgb::new(255, 0, 0)).length() > 0,
+    content="true",
+  )
+}
+
+///|
+test "gray and full generic palettes" {
+  let gray = @moonbead.gray_palette()
+  inspect(gray.length(), content="24")
+  inspect(gray[0].code, content="GY00")
+  inspect(gray[0].rgb.r, content="0")
+  inspect(gray[23].code, content="GY23")
+  inspect(gray[23].rgb.r, content="255")
+  inspect(@moonbead.generic_full_palette().length(), content="240")
+}
+
+///|
+test "end to end ppm to chart svg json counts agree" {
+  // 4x2 PPM: red white black transparent-ish blue / green yellow red white
+  let data = b"P6\n4 2\n255\n\xdc\x28\x28\xff\xff\xff\x14\x14\x14\x32\x5a\xc8\x3c\xaa\x50\xfa\xdc\x3c\xdc\x28\x28\xff\xff\xff"
+  match @moonbead.decode_image(data) {
+    Ok(img) => {
+      let fitted = @moonbead.resize_to_fit(img, 100, 100)
+      let palette = @moonbead.generic_full_palette()
+      let pattern = @moonbead.quantize(
+        fitted.pixels,
+        fitted.width,
+        fitted.height,
+        fitted.width,
+        fitted.height,
+        palette,
+      )
+      inspect(@moonbead.total_beads(pattern), content="8")
+      let counts = @moonbead.bead_counts(pattern, palette)
+      let mut sum = 0
+      for c in counts {
+        sum += c.count
+      }
+      inspect(sum, content="8")
+      inspect(
+        @moonbead.export_json(pattern, palette).contains("\"total_beads\": 8"),
+        content="true",
+      )
+      inspect(
+        @moonbead.export_svg(pattern, palette).contains("<svg"),
+        content="true",
+      )
+    }
+    Err(_) => inspect(false, content="true")
+  }
+}

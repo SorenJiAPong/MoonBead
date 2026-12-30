@@ -1,0 +1,7 @@
+import {
+  "SorenJiAPong/moonbead",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
